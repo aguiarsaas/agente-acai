@@ -61,18 +61,18 @@ const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' });
 // com esses nomes (pode ser .jpg ou .png, só ajustar a extensão abaixo).
 // Cada categoria pode ter uma ou mais fotos.
 const CARDAPIO_IMAGENS = {
-  acai: ['imagens/acai-tradicional.jpg'],
-  trufados: ['imagens/trufados-milkshake.jpg'],
-  bebidas: ['imagens/bebidas.jpg'],
-  salgados: ['imagens/delicias-da-casa.jpg'],
-  doces: ['imagens/delicias-da-casa.jpg'],
-  fondue: ['imagens/fondue.jpg'],
+  acai: ['imagens/acai-tradicional.png'],
+  trufados: ['imagens/trufados-milkshake.png'],
+  bebidas: ['imagens/bebidas.png'],
+  salgados: ['imagens/delicias-da-casa.png'],
+  doces: ['imagens/delicias-da-casa.png'],
+  fondue: ['imagens/fondue.png'],
   todas: [
-    'imagens/acai-tradicional.jpg',
-    'imagens/trufados-milkshake.jpg',
-    'imagens/bebidas.jpg',
-    'imagens/delicias-da-casa.jpg',
-    'imagens/fondue.jpg',
+    'imagens/acai-tradicional.png',
+    'imagens/trufados-milkshake.png',
+    'imagens/bebidas.png',
+    'imagens/delicias-da-casa.png',
+    'imagens/fondue.png',
   ],
 };
 
