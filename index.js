@@ -1,5 +1,6 @@
 require('dotenv').config();
 const express = require('express');
+const QRCode = require('qrcode');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const {
   default: makeWASocket,
@@ -7,7 +8,10 @@ const {
   useMultiFileAuthState,
 } = require('@whiskeysockets/baileys');
 const { Boom } = require('@hapi/boom');
-const qrcode = require('qrcode-terminal');
+const qrcodeTerminal = require('qrcode-terminal');
+
+// Guarda o QR code atual (em formato de imagem) para mostrar na página web
+let qrCodeAtual = null;
 
 // ============================================
 // SERVIDOR WEB (necessário para hospedar no Render)
@@ -16,7 +20,26 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.get('/', (req, res) => {
-  res.send('🍇 Agente do Açaí & Cia está rodando!');
+  if (qrCodeAtual) {
+    res.send(`
+      <html>
+        <body style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;background:#f5f5f5;">
+          <h2>🍇 Escaneie para conectar o WhatsApp do Açaí & Cia</h2>
+          <img src="${qrCodeAtual}" style="width:300px;height:300px;" />
+          <p>Essa página atualiza sozinha a cada 5 segundos.</p>
+          <script>setTimeout(() => location.reload(), 5000);</script>
+        </body>
+      </html>
+    `);
+  } else {
+    res.send(`
+      <html>
+        <body style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;">
+          <h2>✅ Agente do Açaí & Cia já está conectado e rodando!</h2>
+        </body>
+      </html>
+    `);
+  }
 });
 
 app.listen(PORT, () => {
@@ -171,8 +194,12 @@ async function iniciarBot() {
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
-      console.log('\n📱 Escaneie o QR code abaixo com o WhatsApp do Açaí & Cia:\n');
-      qrcode.generate(qr, { small: true });
+      console.log('\n📱 QR code disponível! Acesse a página do Render para escanear com o WhatsApp:\n');
+      qrcodeTerminal.generate(qr, { small: true });
+      // Gera também a versão em imagem, para a página web
+      QRCode.toDataURL(qr, (err, url) => {
+        if (!err) qrCodeAtual = url;
+      });
     }
 
     if (connection === 'close') {
@@ -184,6 +211,7 @@ async function iniciarBot() {
       }
     } else if (connection === 'open') {
       console.log('✅ Conectado ao WhatsApp com sucesso! O agente está no ar.');
+      qrCodeAtual = null;
     }
   });
 
