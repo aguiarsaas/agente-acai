@@ -9,6 +9,8 @@ const {
 } = require('@whiskeysockets/baileys');
 const { Boom } = require('@hapi/boom');
 const qrcodeTerminal = require('qrcode-terminal');
+const fs = require('fs');
+const path = require('path');
 
 // Guarda o QR code atual (em formato de imagem) para mostrar na página web
 let qrCodeAtual = null;
@@ -51,6 +53,48 @@ app.listen(PORT, () => {
 // ============================================
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' });
+
+// ============================================
+// IMAGENS DO CARDÁPIO
+// ============================================
+// Coloque os arquivos de imagem dentro da pasta "imagens" na raiz do projeto,
+// com esses nomes (pode ser .jpg ou .png, só ajustar a extensão abaixo).
+// Cada categoria pode ter uma ou mais fotos.
+const CARDAPIO_IMAGENS = {
+  acai: ['imagens/acai-tradicional.jpg'],
+  trufados: ['imagens/trufados-milkshake.jpg'],
+  bebidas: ['imagens/bebidas.jpg'],
+  salgados: ['imagens/delicias-da-casa.jpg'],
+  doces: ['imagens/delicias-da-casa.jpg'],
+  fondue: ['imagens/fondue.jpg'],
+  todas: [
+    'imagens/acai-tradicional.jpg',
+    'imagens/trufados-milkshake.jpg',
+    'imagens/bebidas.jpg',
+    'imagens/delicias-da-casa.jpg',
+    'imagens/fondue.jpg',
+  ],
+};
+
+// Envia as fotos de uma categoria do cardápio para o cliente
+async function enviarImagensCardapio(sock, numeroCliente, categoria) {
+  const imagens = CARDAPIO_IMAGENS[categoria];
+  if (!imagens || imagens.length === 0) {
+    console.log(`⚠️  Categoria de imagem desconhecida: ${categoria}`);
+    return;
+  }
+
+  for (const caminhoRelativo of imagens) {
+    const caminhoCompleto = path.join(__dirname, caminhoRelativo);
+    if (!fs.existsSync(caminhoCompleto)) {
+      console.log(`⚠️  Imagem não encontrada: ${caminhoCompleto}`);
+      continue;
+    }
+    await sock.sendMessage(numeroCliente, {
+      image: fs.readFileSync(caminhoCompleto),
+    });
+  }
+}
 
 // ============================================
 // INFORMAÇÕES DO NEGÓCIO - AÇAÍ & CIA MEDINA
@@ -134,6 +178,18 @@ REGRAS DE ATENDIMENTO:
 4. Se perguntarem fora do horário de funcionamento, informe o horário e diga que já pode anotar o pedido para quando abrir (ou seja, se for segunda-feira, avise que estamos fechados).
 5. Nunca invente sabor, preço ou produto que não está na lista acima.
 6. Se não souber alguma coisa (tipo o sabor do milk shake do dia), diga para o cliente confirmar no balcão ou pelo WhatsApp com um atendente humano.
+
+REGRA DE FOTOS (MUITO IMPORTANTE):
+Sempre que o cliente pedir para ver o cardápio, pedir fotos, ou perguntar "como é" algum produto, inclua no FINAL da sua resposta (depois do texto normal) uma tag escondida no formato [FOTOS:categoria], usando uma destas categorias:
+- acai (açaí tradicional)
+- trufados (trufados e milk shake)
+- bebidas
+- salgados
+- doces
+- fondue
+- todas (cardápio completo)
+Exemplo de resposta: "Claro! Aqui está nosso açaí tradicional 🍇 [FOTOS:acai]"
+Essa tag NUNCA deve aparecer se o cliente não pediu para ver algo visualmente. Não explique a tag para o cliente, ela é só para o sistema.
 `;
 
 // ============================================
@@ -248,8 +304,19 @@ async function iniciarBot() {
     try {
       await sock.sendPresenceUpdate('composing', numeroCliente); // mostra "digitando..."
       const resposta = await responderComIA(numeroCliente, textoMensagem);
-      await sock.sendMessage(numeroCliente, { text: resposta });
-      console.log(`🤖 Resposta enviada: ${resposta}`);
+
+      // Verifica se a IA pediu para enviar fotos (tag [FOTOS:categoria])
+      const marcaFotos = resposta.match(/\[FOTOS:(\w+)\]/i);
+      const textoLimpo = resposta.replace(/\[FOTOS:\w+\]/i, '').trim();
+
+      await sock.sendMessage(numeroCliente, { text: textoLimpo });
+      console.log(`🤖 Resposta enviada: ${textoLimpo}`);
+
+      if (marcaFotos) {
+        const categoria = marcaFotos[1].toLowerCase();
+        console.log(`🖼️  Enviando fotos da categoria: ${categoria}`);
+        await enviarImagensCardapio(sock, numeroCliente, categoria);
+      }
     } catch (erro) {
       console.error('Erro ao responder:', erro);
       await sock.sendMessage(numeroCliente, {
