@@ -119,8 +119,7 @@ REGRAS DE ATENDIMENTO:
 // Enquanto estiver testando, o agente SÓ responde os números listados aqui.
 // Quando for usar de verdade (com clientes reais), é só deixar essa lista vazia: []
 const NUMEROS_AUTORIZADOS = [
-  '5533984023171', // número de teste (formato normal)
-  '253690984304778', // mesmo número de teste, mas identificado como @lid pelo WhatsApp
+  '5533984158626', // número de teste (com código do país 55 + DDD + número)
 ];
 
 function numeroAutorizado(numeroCliente) {
