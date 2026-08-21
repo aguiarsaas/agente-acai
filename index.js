@@ -143,6 +143,7 @@ REGRAS DE ATENDIMENTO:
 // Quando for usar de verdade (com clientes reais), é só deixar essa lista vazia: []
 const NUMEROS_AUTORIZADOS = [
   '5533984158626', // número de teste (com código do país 55 + DDD + número)
+  '201885457858617', // mesmo número de teste, identificado como @lid pelo WhatsApp
 ];
 
 function numeroAutorizado(numeroCliente) {
