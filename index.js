@@ -6,11 +6,10 @@ const {
   default: makeWASocket,
   DisconnectReason,
   useMultiFileAuthState,
+  downloadMediaMessage,
 } = require('@whiskeysockets/baileys');
 const { Boom } = require('@hapi/boom');
 const qrcodeTerminal = require('qrcode-terminal');
-const fs = require('fs');
-const path = require('path');
 
 // Guarda o QR code atual (em formato de imagem) para mostrar na página web
 let qrCodeAtual = null;
@@ -53,48 +52,6 @@ app.listen(PORT, () => {
 // ============================================
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' });
-
-// ============================================
-// IMAGENS DO CARDÁPIO
-// ============================================
-// Coloque os arquivos de imagem dentro da pasta "imagens" na raiz do projeto,
-// com esses nomes (pode ser .jpg ou .png, só ajustar a extensão abaixo).
-// Cada categoria pode ter uma ou mais fotos.
-const CARDAPIO_IMAGENS = {
-  acai: ['imagens/acai-tradicional.png'],
-  trufados: ['imagens/trufados-milkshake.png'],
-  bebidas: ['imagens/bebidas.png'],
-  salgados: ['imagens/delicias-da-casa.png'],
-  doces: ['imagens/delicias-da-casa.png'],
-  fondue: ['imagens/fondue.png'],
-  todas: [
-    'imagens/acai-tradicional.png',
-    'imagens/trufados-milkshake.png',
-    'imagens/bebidas.png',
-    'imagens/delicias-da-casa.png',
-    'imagens/fondue.png',
-  ],
-};
-
-// Envia as fotos de uma categoria do cardápio para o cliente
-async function enviarImagensCardapio(sock, numeroCliente, categoria) {
-  const imagens = CARDAPIO_IMAGENS[categoria];
-  if (!imagens || imagens.length === 0) {
-    console.log(`⚠️  Categoria de imagem desconhecida: ${categoria}`);
-    return;
-  }
-
-  for (const caminhoRelativo of imagens) {
-    const caminhoCompleto = path.join(__dirname, caminhoRelativo);
-    if (!fs.existsSync(caminhoCompleto)) {
-      console.log(`⚠️  Imagem não encontrada: ${caminhoCompleto}`);
-      continue;
-    }
-    await sock.sendMessage(numeroCliente, {
-      image: fs.readFileSync(caminhoCompleto),
-    });
-  }
-}
 
 // ============================================
 // INFORMAÇÕES DO NEGÓCIO - AÇAÍ & CIA MEDINA
@@ -178,28 +135,6 @@ REGRAS DE ATENDIMENTO:
 4. Se perguntarem fora do horário de funcionamento, informe o horário e diga que já pode anotar o pedido para quando abrir (ou seja, se for segunda-feira, avise que estamos fechados).
 5. Nunca invente sabor, preço ou produto que não está na lista acima.
 6. Se não souber alguma coisa (tipo o sabor do milk shake do dia), diga para o cliente confirmar no balcão ou pelo WhatsApp com um atendente humano.
-
-REGRA DE LINGUAGEM (MUITO IMPORTANTE):
-Os clientes escrevem de forma bem informal pelo WhatsApp. Você DEVE entender normalmente, sem pedir para o cliente reformular:
-- Abreviações comuns: "pfv"/"pf" = por favor, "vc"/"vcs" = você/vocês, "blz" = beleza, "vlw" = valeu, "qnt"/"qto" = quanto, "pq" = porque, "tb"/"tbm" = também, "hj" = hoje, "add" = adicionar, "td"/"tudo bem" etc.
-- Erros de digitação, falta de acento, letras repetidas (ex: "quero mtoo açai") e tudo em minúsculo ou maiúsculo.
-- Mensagens curtas e diretas, sem educação formal — trate como pedido normal, não como grosseria.
-- Se não entender mesmo assim, peça para o cliente explicar de outro jeito, de forma simpática, em vez de simplesmente não responder.
-
-REGRA DE PERSONALIZAÇÃO DO PEDIDO (MUITO IMPORTANTE):
-O cliente pode pedir para tirar, trocar ou não colocar algum ingrediente que já vem incluso na receita (exemplos: "tira o leite em pó", "sem granola", "sem morango", "pode trocar a uva por morango"). Isso é normal e você deve aceitar e anotar a observação no pedido, mesmo que o preço não mude (tirar um ingrediente incluso não dá desconto, a não ser que o cliente pergunte sobre desconto — nesse caso diga que o valor é fixo). Ao resumir o pedido no final, sempre inclua essas observações (ex: "Açaí tradicional 500ml, sem leite em pó").
-
-REGRA DE FOTOS (MUITO IMPORTANTE):
-Sempre que o cliente pedir para ver o cardápio, pedir fotos, ou perguntar "como é" algum produto, inclua no FINAL da sua resposta (depois do texto normal) uma tag escondida no formato [FOTOS:categoria], usando uma destas categorias:
-- acai (açaí tradicional)
-- trufados (trufados e milk shake)
-- bebidas
-- salgados
-- doces
-- fondue
-- todas (cardápio completo)
-Exemplo de resposta: "Claro! Aqui está nosso açaí tradicional 🍇 [FOTOS:acai]"
-Essa tag NUNCA deve aparecer se o cliente não pediu para ver algo visualmente. Não explique a tag para o cliente, ela é só para o sistema.
 `;
 
 // ============================================
@@ -207,10 +142,7 @@ Essa tag NUNCA deve aparecer se o cliente não pediu para ver algo visualmente. 
 // ============================================
 // Enquanto estiver testando, o agente SÓ responde os números listados aqui.
 // Quando for usar de verdade (com clientes reais), é só deixar essa lista vazia: []
-const NUMEROS_AUTORIZADOS = [
-  '5533984158626', // número de teste (com código do país 55 + DDD + número)
-  '201885457858617', // mesmo número de teste, identificado como @lid pelo WhatsApp
-];
+const NUMEROS_AUTORIZADOS = []; // lista vazia = responde todo mundo (modo produção)
 
 function numeroAutorizado(numeroCliente) {
   if (NUMEROS_AUTORIZADOS.length === 0) return true; // lista vazia = responde todo mundo
@@ -220,6 +152,26 @@ function numeroAutorizado(numeroCliente) {
 
 // Guarda o histórico de conversa de cada cliente (por número de telefone)
 const conversas = {};
+
+// Lista das imagens do cardápio (ficam na pasta "cardapio")
+const IMAGENS_CARDAPIO = [
+  { arquivo: 'cardapio/1-fondue.jpg', legenda: '🍫 Fondue Especial' },
+  { arquivo: 'cardapio/2-bebidas.jpg', legenda: '🥤 Bebidas' },
+  { arquivo: 'cardapio/3-delicias-da-casa.jpg', legenda: '🥐 Delícias da Casa (salgados e docinhos)' },
+  { arquivo: 'cardapio/4-trufados-milkshake.jpg', legenda: '🍨 Trufados, Milk Shake e Vitamina de Açaí' },
+  { arquivo: 'cardapio/5-acai-tradicional.jpg', legenda: '🍇 Açaí Tradicional e Acréscimos' },
+];
+
+// Palavras que, se o cliente usar, disparam o envio das fotos do cardápio
+const PALAVRAS_GATILHO_CARDAPIO = [
+  'cardapio', 'cardápio', 'foto', 'fotos', 'imagem', 'imagens',
+  'menu', 'preço', 'precos', 'preços', 'valores', 'sabores',
+];
+
+function quermCardapio(texto) {
+  const textoNormalizado = texto.toLowerCase();
+  return PALAVRAS_GATILHO_CARDAPIO.some((palavra) => textoNormalizado.includes(palavra));
+}
 
 async function responderComIA(numeroCliente, mensagemCliente) {
   if (!conversas[numeroCliente]) {
@@ -244,6 +196,37 @@ async function responderComIA(numeroCliente, mensagemCliente) {
   }
 
   return resposta;
+}
+
+const fs = require('fs');
+const path = require('path');
+
+async function enviarCardapio(sock, numeroCliente) {
+  for (const imagem of IMAGENS_CARDAPIO) {
+    const caminhoCompleto = path.join(__dirname, imagem.arquivo);
+    await sock.sendMessage(numeroCliente, {
+      image: fs.readFileSync(caminhoCompleto),
+      caption: imagem.legenda,
+    });
+    // Pequena pausa entre as fotos para não sobrecarregar o WhatsApp
+    await new Promise((resolve) => setTimeout(resolve, 800));
+  }
+}
+
+async function transcreverAudio(bufferAudio, mimetype) {
+  const audioBase64 = bufferAudio.toString('base64');
+
+  const result = await model.generateContent([
+    {
+      inlineData: {
+        mimeType: mimetype || 'audio/ogg',
+        data: audioBase64,
+      },
+    },
+    { text: 'Transcreva exatamente o que a pessoa está falando neste áudio, em português. Responda APENAS com a transcrição, sem comentários, sem aspas, sem nada além do texto falado.' },
+  ]);
+
+  return result.response.text().trim();
 }
 
 // ============================================
@@ -291,12 +274,13 @@ async function iniciarBot() {
     if (!msg.message || msg.key.fromMe) return;
 
     const numeroCliente = msg.key.remoteJid;
-    const textoMensagem =
+    const ehAudio = !!(msg.message.audioMessage);
+    let textoMensagem =
       msg.message.conversation ||
       msg.message.extendedTextMessage?.text ||
       '';
 
-    if (!textoMensagem) return;
+    if (!textoMensagem && !ehAudio) return;
 
     // Ignora completamente mensagens de grupo (IDs de grupo terminam em @g.us)
     if (numeroCliente.endsWith('@g.us')) {
@@ -309,24 +293,29 @@ async function iniciarBot() {
       return;
     }
 
-    console.log(`📩 Mensagem de ${numeroCliente}: ${textoMensagem}`);
-
     try {
       await sock.sendPresenceUpdate('composing', numeroCliente); // mostra "digitando..."
-      const resposta = await responderComIA(numeroCliente, textoMensagem);
 
-      // Verifica se a IA pediu para enviar fotos (tag [FOTOS:categoria])
-      const marcaFotos = resposta.match(/\[FOTOS:(\w+)\]/i);
-      const textoLimpo = resposta.replace(/\[FOTOS:\w+\]/i, '').trim();
-
-      await sock.sendMessage(numeroCliente, { text: textoLimpo });
-      console.log(`🤖 Resposta enviada: ${textoLimpo}`);
-
-      if (marcaFotos) {
-        const categoria = marcaFotos[1].toLowerCase();
-        console.log(`🖼️  Enviando fotos da categoria: ${categoria}`);
-        await enviarImagensCardapio(sock, numeroCliente, categoria);
+      // Se for áudio, baixa e transcreve antes de qualquer outra coisa
+      if (ehAudio) {
+        console.log(`🎤 Áudio recebido de ${numeroCliente}, transcrevendo...`);
+        const bufferAudio = await downloadMediaMessage(msg, 'buffer', {});
+        const mimetype = msg.message.audioMessage.mimetype;
+        textoMensagem = await transcreverAudio(bufferAudio, mimetype);
+        console.log(`📝 Transcrição: ${textoMensagem}`);
       }
+
+      console.log(`📩 Mensagem de ${numeroCliente}: ${textoMensagem}`);
+
+      // Se o cliente pediu o cardápio/fotos, manda as imagens primeiro
+      if (quermCardapio(textoMensagem)) {
+        console.log(`📸 Enviando fotos do cardápio para ${numeroCliente}`);
+        await enviarCardapio(sock, numeroCliente);
+      }
+
+      const resposta = await responderComIA(numeroCliente, textoMensagem);
+      await sock.sendMessage(numeroCliente, { text: resposta });
+      console.log(`🤖 Resposta enviada: ${resposta}`);
     } catch (erro) {
       console.error('Erro ao responder:', erro);
       await sock.sendMessage(numeroCliente, {
