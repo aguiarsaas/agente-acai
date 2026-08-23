@@ -11,99 +11,241 @@
     {
       "nome": "Açaí Tradicional",
       "descricao": "Açaí, cupuaçu, leite condensado, leite em pó, granola, banana, morango ou uva",
+      "opcoes": [
+        "Banana",
+        "Morango",
+        "Uva"
+      ],
       "itens": [
-        { "nome": "300ml", "preco": 14.00 },
-        { "nome": "500ml", "preco": 17.00 },
-        { "nome": "700ml", "preco": 23.50 },
-        { "nome": "1 litro", "preco": 31.98 }
+        {
+          "nome": "300ml",
+          "preco": 14.0
+        },
+        {
+          "nome": "500ml",
+          "preco": 17.0
+        },
+        {
+          "nome": "700ml",
+          "preco": 23.5
+        },
+        {
+          "nome": "1 litro",
+          "preco": 31.98
+        }
       ]
     },
     {
       "nome": "Trufados",
       "descricao": "",
       "itens": [
-        { "nome": "Dois Amores 300ml (açaí, creme de ninho, nutella e leite em pó)", "preco": 22.00 },
-        { "nome": "Dois Amores 500ml", "preco": 26.00 },
-        { "nome": "Oreo Supreme 300ml (açaí, sorvete de oreo, oreo e leite em pó)", "preco": 22.00 },
-        { "nome": "Oreo Supreme 500ml", "preco": 26.00 },
-        { "nome": "Paçokita 300ml (açaí, creme de paçoca, paçoca e leite em pó)", "preco": 21.00 },
-        { "nome": "Paçokita 500ml", "preco": 25.00 },
-        { "nome": "Maraí 300ml (açaí, sorvete de maracujá, nutella e leite em pó)", "preco": 22.00 },
-        { "nome": "Maraí 500ml", "preco": 26.00 }
-      ]
+        {
+          "nome": "Dois Amores 300ml (açaí, creme de ninho, nutella e leite em pó)",
+          "preco": 22.0
+        },
+        {
+          "nome": "Dois Amores 500ml",
+          "preco": 26.0
+        },
+        {
+          "nome": "Oreo Supreme 300ml (açaí, sorvete de oreo, oreo e leite em pó)",
+          "preco": 22.0
+        },
+        {
+          "nome": "Oreo Supreme 500ml",
+          "preco": 26.0
+        },
+        {
+          "nome": "Paçokita 300ml (açaí, creme de paçoca, paçoca e leite em pó)",
+          "preco": 21.0
+        },
+        {
+          "nome": "Paçokita 500ml",
+          "preco": 25.0
+        },
+        {
+          "nome": "Maraí 300ml (açaí, sorvete de maracujá, nutella e leite em pó)",
+          "preco": 22.0
+        },
+        {
+          "nome": "Maraí 500ml",
+          "preco": 26.0
+        }
+      ],
+      "opcoes": []
     },
     {
       "nome": "Acréscimos",
       "descricao": "",
       "itens": [
-        { "nome": "Leite condensado", "preco": 2.00 },
-        { "nome": "Leite em pó", "preco": 2.00 },
-        { "nome": "Granola", "preco": 2.00 },
-        { "nome": "Paçoca", "preco": 2.00 },
-        { "nome": "Jujuba", "preco": 3.00 },
-        { "nome": "M&M", "preco": 3.00 },
-        { "nome": "Morango ou uva", "preco": 3.00 },
-        { "nome": "Oreo", "preco": 4.00 },
-        { "nome": "Kit Kat", "preco": 5.00 },
-        { "nome": "Ovomaltine", "preco": 5.00 },
-        { "nome": "Nutella", "preco": 5.00 },
-        { "nome": "Creme de ninho", "preco": 5.00 },
-        { "nome": "Sorvete Amigo", "preco": 5.00 }
-      ]
+        {
+          "nome": "Leite condensado",
+          "preco": 2.0
+        },
+        {
+          "nome": "Leite em pó",
+          "preco": 2.0
+        },
+        {
+          "nome": "Granola",
+          "preco": 2.0
+        },
+        {
+          "nome": "Paçoca",
+          "preco": 2.0
+        },
+        {
+          "nome": "Jujuba",
+          "preco": 3.0
+        },
+        {
+          "nome": "M&M",
+          "preco": 3.0
+        },
+        {
+          "nome": "Morango ou uva",
+          "preco": 3.0
+        },
+        {
+          "nome": "Oreo",
+          "preco": 4.0
+        },
+        {
+          "nome": "Kit Kat",
+          "preco": 5.0
+        },
+        {
+          "nome": "Ovomaltine",
+          "preco": 5.0
+        },
+        {
+          "nome": "Nutella",
+          "preco": 5.0
+        },
+        {
+          "nome": "Creme de ninho",
+          "preco": 5.0
+        },
+        {
+          "nome": "Sorvete Amigo",
+          "preco": 5.0
+        }
+      ],
+      "opcoes": []
     },
     {
       "nome": "Milk Shake",
       "descricao": "Sabor: consultar no balcão",
       "itens": [
-        { "nome": "300ml", "preco": 15.00 },
-        { "nome": "500ml", "preco": 18.00 }
-      ]
+        {
+          "nome": "300ml",
+          "preco": 15.0
+        },
+        {
+          "nome": "500ml",
+          "preco": 18.0
+        }
+      ],
+      "opcoes": []
     },
     {
       "nome": "Vitamina de Açaí",
       "descricao": "",
       "itens": [
-        { "nome": "300ml", "preco": 14.00 },
-        { "nome": "500ml", "preco": 17.00 }
-      ]
+        {
+          "nome": "300ml",
+          "preco": 14.0
+        },
+        {
+          "nome": "500ml",
+          "preco": 17.0
+        }
+      ],
+      "opcoes": []
     },
     {
       "nome": "Fondue Especial",
       "descricao": "Base: creme de ninho ou avelã. Frutas: banana, morango, uva. Sobremesa: brownie",
       "itens": [
-        { "nome": "Fondue completo", "preco": 29.99 }
-      ]
+        {
+          "nome": "Fondue completo",
+          "preco": 29.99
+        }
+      ],
+      "opcoes": []
     },
     {
       "nome": "Delícias da Casa - Salgados",
       "descricao": "",
       "itens": [
-        { "nome": "Pastel Assado", "preco": 5.00 },
-        { "nome": "Esfirra", "preco": 6.00 },
-        { "nome": "Empadão", "preco": 8.00 },
-        { "nome": "Fatia de Pizza", "preco": 7.00 }
-      ]
+        {
+          "nome": "Pastel Assado",
+          "preco": 5.0
+        },
+        {
+          "nome": "Esfirra",
+          "preco": 6.0
+        },
+        {
+          "nome": "Empadão",
+          "preco": 8.0
+        },
+        {
+          "nome": "Fatia de Pizza",
+          "preco": 7.0
+        }
+      ],
+      "opcoes": []
     },
     {
       "nome": "Delícias da Casa - Docinhos",
       "descricao": "",
       "itens": [
-        { "nome": "Brownie com nutella ou creme de ninho", "preco": 10.00 },
-        { "nome": "Fatia de bolo", "preco": 15.00 },
-        { "nome": "Palha italiana", "preco": 6.00 }
-      ]
+        {
+          "nome": "Brownie com nutella ou creme de ninho",
+          "preco": 10.0
+        },
+        {
+          "nome": "Fatia de bolo",
+          "preco": 15.0
+        },
+        {
+          "nome": "Palha italiana",
+          "preco": 6.0
+        }
+      ],
+      "opcoes": []
     },
     {
       "nome": "Bebidas",
       "descricao": "",
       "itens": [
-        { "nome": "Coca Cola 350ml", "preco": 6.00 },
-        { "nome": "Guaraná 350ml", "preco": 6.00 },
-        { "nome": "Coca Zero 350ml", "preco": 6.00 },
-        { "nome": "Água com gás 350ml", "preco": 4.50 },
-        { "nome": "Água sem gás 510ml", "preco": 3.50 },
-        { "nome": "Coca Cola 1L", "preco": 9.98 }
-      ]
+        {
+          "nome": "Coca Cola 350ml",
+          "preco": 6.0
+        },
+        {
+          "nome": "Guaraná 350ml",
+          "preco": 6.0
+        },
+        {
+          "nome": "Coca Zero 350ml",
+          "preco": 6.0
+        },
+        {
+          "nome": "Água com gás 350ml",
+          "preco": 4.5
+        },
+        {
+          "nome": "Água sem gás 510ml",
+          "preco": 3.5
+        },
+        {
+          "nome": "Coca Cola 1L",
+          "preco": 9.98
+        }
+      ],
+      "opcoes": []
     }
   ]
 }

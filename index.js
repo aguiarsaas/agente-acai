@@ -45,6 +45,9 @@ function gerarPromptSistema() {
     if (categoria.descricao) {
       textoCardapio += `(${categoria.descricao})\n`;
     }
+    if (categoria.opcoes && categoria.opcoes.length > 0) {
+      textoCardapio += `Opções inclusas sem custo extra (o cliente escolhe): ${categoria.opcoes.join(', ')}\n`;
+    }
     for (const item of categoria.itens) {
       textoCardapio += `- ${item.nome}: ${formatarPreco(item.preco)}\n`;
     }
@@ -159,6 +162,12 @@ app.get('/admin', autenticar, (req, res) => {
 
   dados.categorias.forEach((categoria, ci) => {
     html += `<div class="categoria"><h2>${categoria.nome}</h2>`;
+    html += `
+      <div class="item" style="flex-direction:column;align-items:stretch;">
+        <label style="font-size:12px;color:#888;margin-bottom:4px;">Opções inclusas sem custo (separadas por vírgula, ex: Banana, Morango, Uva)</label>
+        <input type="text" name="cat${ci}_opcoes" value="${(categoria.opcoes || []).join(', ').replace(/"/g, '&quot;')}" />
+      </div>
+    `;
     categoria.itens.forEach((item, ii) => {
       html += `
         <div class="item">
@@ -190,6 +199,14 @@ app.post('/admin/salvar', autenticar, (req, res) => {
   const dados = lerCardapio();
 
   dados.categorias.forEach((categoria, ci) => {
+    const opcoesTexto = req.body[`cat${ci}_opcoes`];
+    if (opcoesTexto !== undefined) {
+      categoria.opcoes = opcoesTexto
+        .split(',')
+        .map((o) => o.trim())
+        .filter((o) => o !== '');
+    }
+
     categoria.itens = categoria.itens
       .map((item, ii) => {
         const nome = req.body[`cat${ci}_item${ii}_nome`];
