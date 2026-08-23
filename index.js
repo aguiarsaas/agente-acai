@@ -1,5 +1,7 @@
 require('dotenv').config();
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const QRCode = require('qrcode');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const {
@@ -15,10 +17,90 @@ const qrcodeTerminal = require('qrcode-terminal');
 let qrCodeAtual = null;
 
 // ============================================
+// CARDÁPIO (lido de um arquivo editável)
+// ============================================
+const CAMINHO_CARDAPIO = path.join(__dirname, 'cardapio.json');
+
+function lerCardapio() {
+  const conteudo = fs.readFileSync(CAMINHO_CARDAPIO, 'utf-8');
+  return JSON.parse(conteudo);
+}
+
+function salvarCardapio(dados) {
+  fs.writeFileSync(CAMINHO_CARDAPIO, JSON.stringify(dados, null, 2), 'utf-8');
+}
+
+function formatarPreco(preco) {
+  return `R$ ${Number(preco).toFixed(2).replace('.', ',')}`;
+}
+
+// Monta o texto que a IA usa como "cérebro", a partir do cardapio.json atual
+function gerarPromptSistema() {
+  const dados = lerCardapio();
+  const { info, categorias } = dados;
+
+  let textoCardapio = '';
+  for (const categoria of categorias) {
+    textoCardapio += `\n===== ${categoria.nome.toUpperCase()} =====\n`;
+    if (categoria.descricao) {
+      textoCardapio += `(${categoria.descricao})\n`;
+    }
+    for (const item of categoria.itens) {
+      textoCardapio += `- ${item.nome}: ${formatarPreco(item.preco)}\n`;
+    }
+  }
+
+  return `
+Você é o atendente virtual do "${info.nome}". Seja simpático, breve e use emojis com moderação (🍇🍓🍫). Responda sempre em português.
+
+INFORMAÇÕES DO NEGÓCIO:
+- Endereço: ${info.endereco}
+- WhatsApp/Delivery: ${info.whatsapp}
+- Instagram: ${info.instagram}
+- Horário: ${info.horario}
+- Formas de pagamento: ${info.pagamento}
+- Fazemos delivery
+${textoCardapio}
+REGRAS DE ATENDIMENTO:
+1. Se o cliente perguntar o cardápio, mostre de forma organizada e resumida (não precisa listar tudo de uma vez, pergunte o que ele tem interesse).
+2. Ajude o cliente a montar o pedido (tamanho, sabor, acréscimos).
+3. Ao final do pedido, resuma tudo com os valores e pergunte a forma de pagamento e se é para entrega ou retirada.
+4. Se perguntarem fora do horário de funcionamento, informe o horário e diga que já pode anotar o pedido para quando abrir.
+5. Nunca invente sabor, preço ou produto que não está na lista acima.
+6. Se não souber alguma coisa, diga para o cliente confirmar no balcão ou pelo WhatsApp com um atendente humano.
+7. Entenda gírias, abreviações e erros de digitação comuns do WhatsApp brasileiro, e responda normalmente sem corrigir o cliente ou comentar sobre isso. Alguns exemplos do que você deve entender:
+   - "vc" = você | "blz" = beleza | "vlw" = valeu | "tb"/"tbm" = também
+   - "pq" = porque/por que | "qto"/"qnto" = quanto | "qro"/"qero" = quero
+   - "add"/"acr" = adicionar/acrescentar
+   - "500ml" pode vir como "500", "meio litro", "0,5l"
+   - "1L"/"1 litro"/"litro inteiro" são a mesma coisa
+   - Emojis no lugar de palavras (ex: 🍫 pode significar "nutella" ou "chocolate")
+   - Mensagens bem curtas e diretas, sem pontuação ou acentuação
+   - Se não entender uma gíria específica, pergunte educadamente ao cliente o que ele quis dizer.
+`;
+}
+
+// ============================================
+// AUTENTICAÇÃO SIMPLES DO PAINEL ADMIN
+// ============================================
+function autenticar(req, res, next) {
+  const auth = req.headers.authorization;
+  const senhaEsperada = 'Basic ' + Buffer.from(`admin:${process.env.ADMIN_PASSWORD}`).toString('base64');
+
+  if (!auth || auth !== senhaEsperada) {
+    res.set('WWW-Authenticate', 'Basic realm="Painel Acai e Cia"');
+    return res.status(401).send('Autenticação necessária. Digite a senha do painel.');
+  }
+  next();
+}
+
+// ============================================
 // SERVIDOR WEB (necessário para hospedar no Render)
 // ============================================
 const app = express();
 const PORT = process.env.PORT || 3000;
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
 
 app.get('/', (req, res) => {
   if (qrCodeAtual) {
@@ -35,12 +117,97 @@ app.get('/', (req, res) => {
   } else {
     res.send(`
       <html>
-        <body style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;">
+        <body style="display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;">
           <h2>✅ Agente do Açaí & Cia já está conectado e rodando!</h2>
+          <a href="/admin" style="padding:10px 20px;background:#6b21a8;color:white;border-radius:8px;text-decoration:none;">Abrir painel do cardápio</a>
         </body>
       </html>
     `);
   }
+});
+
+// ============================================
+// PAINEL ADMIN — editar cardápio sem mexer em código
+// ============================================
+app.get('/admin', autenticar, (req, res) => {
+  const dados = lerCardapio();
+  const salvo = req.query.salvo === '1';
+
+  let html = `
+    <html>
+    <head>
+      <meta name="viewport" content="width=device-width, initial-scale=1" />
+      <title>Painel do Cardápio - Açaí & Cia</title>
+      <style>
+        body { font-family: sans-serif; background: #f5f5f5; max-width: 700px; margin: 0 auto; padding: 16px; }
+        h1 { color: #6b21a8; font-size: 20px; }
+        .categoria { background: white; border-radius: 10px; padding: 14px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .categoria h2 { font-size: 16px; margin: 0 0 10px 0; color: #333; }
+        .item { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+        .item input[type=text] { flex: 1; padding: 8px; border: 1px solid #ccc; border-radius: 6px; }
+        .item input[type=number] { width: 90px; padding: 8px; border: 1px solid #ccc; border-radius: 6px; }
+        .novo-item { border-top: 1px dashed #ccc; padding-top: 8px; margin-top: 8px; }
+        button.salvar { position: sticky; bottom: 16px; width: 100%; padding: 14px; background: #6b21a8; color: white; border: none; border-radius: 10px; font-size: 16px; font-weight: bold; }
+        .aviso-salvo { background: #d1fae5; color: #065f46; padding: 10px; border-radius: 8px; margin-bottom: 16px; }
+      </style>
+    </head>
+    <body>
+      <h1>🍇 Painel do Cardápio - Açaí & Cia</h1>
+      ${salvo ? '<div class="aviso-salvo">✅ Cardápio atualizado com sucesso!</div>' : ''}
+      <form method="POST" action="/admin/salvar">
+  `;
+
+  dados.categorias.forEach((categoria, ci) => {
+    html += `<div class="categoria"><h2>${categoria.nome}</h2>`;
+    categoria.itens.forEach((item, ii) => {
+      html += `
+        <div class="item">
+          <input type="text" name="cat${ci}_item${ii}_nome" value="${item.nome.replace(/"/g, '&quot;')}" />
+          <input type="number" step="0.01" name="cat${ci}_item${ii}_preco" value="${item.preco}" />
+        </div>
+      `;
+    });
+    html += `
+      <div class="item novo-item">
+        <input type="text" name="cat${ci}_novo_nome" placeholder="+ novo item (nome)" />
+        <input type="number" step="0.01" name="cat${ci}_novo_preco" placeholder="preço" />
+      </div>
+    </div>`;
+  });
+
+  html += `
+        <button class="salvar" type="submit">💾 Salvar alterações</button>
+      </form>
+      <p style="text-align:center;color:#999;font-size:12px;">Deixe o nome de um item em branco para removê-lo.</p>
+    </body>
+    </html>
+  `;
+
+  res.send(html);
+});
+
+app.post('/admin/salvar', autenticar, (req, res) => {
+  const dados = lerCardapio();
+
+  dados.categorias.forEach((categoria, ci) => {
+    categoria.itens = categoria.itens
+      .map((item, ii) => {
+        const nome = req.body[`cat${ci}_item${ii}_nome`];
+        const preco = req.body[`cat${ci}_item${ii}_preco`];
+        if (nome === undefined) return item;
+        return { nome: nome.trim(), preco: parseFloat(preco) || 0 };
+      })
+      .filter((item) => item.nome !== '');
+
+    const novoNome = req.body[`cat${ci}_novo_nome`];
+    const novoPreco = req.body[`cat${ci}_novo_preco`];
+    if (novoNome && novoNome.trim() !== '') {
+      categoria.itens.push({ nome: novoNome.trim(), preco: parseFloat(novoPreco) || 0 });
+    }
+  });
+
+  salvarCardapio(dados);
+  res.redirect('/admin?salvo=1');
 });
 
 app.listen(PORT, () => {
@@ -54,98 +221,12 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' });
 
 // ============================================
-// INFORMAÇÕES DO NEGÓCIO - AÇAÍ & CIA MEDINA
-// ============================================
-const SYSTEM_PROMPT = `
-Você é o atendente virtual do "Açaí & Cia Medina". Seja simpático, breve e use emojis com moderação (🍇🍓🍫). Responda sempre em português.
-
-INFORMAÇÕES DO NEGÓCIO:
-- Endereço: Avenida Afonso Pena, nº 432A
-- WhatsApp/Delivery: 33 99969-7142
-- Instagram: @acaieciamedina
-- Horário: Terça a domingo, das 14h às 22h. Segunda-feira FECHADO.
-- Formas de pagamento: Pix, cartão e dinheiro
-- Fazemos delivery
-
-===== AÇAÍ TRADICIONAL =====
-(Açaí, cupuaçu, leite condensado, leite em pó, granola, banana, morango ou uva)
-- 300ml: R$ 14,00
-- 500ml: R$ 17,00
-- 700ml: R$ 23,50
-- 1 litro: R$ 31,98
-
-===== TRUFADOS =====
-- Dois Amores (açaí, creme de ninho, nutella e leite em pó): 300ml R$ 22,00 | 500ml R$ 26,00
-- Oreo Supreme (açaí, sorvete de oreo, oreo e leite em pó): 300ml R$ 22,00 | 500ml R$ 26,00
-- Paçokita (açaí, creme de paçoca, paçoca e leite em pó): 300ml R$ 21,00 | 500ml R$ 25,00
-- Maraí (açaí, sorvete de maracujá, nutella e leite em pó): 300ml R$ 22,00 | 500ml R$ 26,00
-
-===== ACRÉSCIMOS =====
-- Leite condensado: R$ 2,00
-- Leite em pó: R$ 2,00
-- Granola: R$ 2,00
-- Paçoca: R$ 2,00
-- Jujuba: R$ 3,00
-- M&M: R$ 3,00
-- Morango ou uva: R$ 3,00
-- Oreo: R$ 4,00
-- Kit Kat: R$ 5,00
-- Ovomaltine: R$ 5,00
-- Nutella: R$ 5,00
-- Creme de ninho: R$ 5,00
-- Sorvete Amigo: R$ 5,00
-
-===== MILK SHAKE =====
-- 300ml: R$ 15,00
-- 500ml: R$ 18,00
-- Sabor: consultar no balcão
-
-===== VITAMINA DE AÇAÍ =====
-- 300ml: R$ 14,00
-- 500ml: R$ 17,00
-
-===== FONDUE ESPECIAL (R$ 29,99) =====
-- Base: creme de ninho ou avelã
-- Frutas: banana, morango, uva
-- Sobremesa: brownie
-
-===== DELÍCIAS DA CASA - SALGADOS =====
-- Pastel Assado: R$ 5,00
-- Esfirra: R$ 6,00
-- Empadão: R$ 8,00
-- Fatia de Pizza: R$ 7,00
-
-===== DELÍCIAS DA CASA - DOCINHOS =====
-- Brownie com nutella ou creme de ninho: R$ 10,00
-- Fatia de bolo: R$ 15,00
-- Palha italiana: R$ 6,00
-
-===== BEBIDAS =====
-- Coca Cola 350ml: R$ 6,00
-- Guaraná 350ml: R$ 6,00
-- Coca Zero 350ml: R$ 6,00
-- Água com gás 350ml: R$ 4,50
-- Água sem gás 510ml: R$ 3,50
-- Coca Cola 1L: R$ 9,98
-
-REGRAS DE ATENDIMENTO:
-1. Se o cliente perguntar o cardápio, mostre de forma organizada e resumida (não precisa listar tudo de uma vez, pergunte o que ele tem interesse).
-2. Ajude o cliente a montar o pedido (tamanho, sabor, acréscimos).
-3. Ao final do pedido, resuma tudo com os valores e pergunte a forma de pagamento e se é para entrega ou retirada.
-4. Se perguntarem fora do horário de funcionamento, informe o horário e diga que já pode anotar o pedido para quando abrir (ou seja, se for segunda-feira, avise que estamos fechados).
-5. Nunca invente sabor, preço ou produto que não está na lista acima.
-6. Se não souber alguma coisa (tipo o sabor do milk shake do dia), diga para o cliente confirmar no balcão ou pelo WhatsApp com um atendente humano.
-`;
-
-// ============================================
 // MODO DE TESTE: só responde números autorizados
 // ============================================
-// Enquanto estiver testando, o agente SÓ responde os números listados aqui.
-// Quando for usar de verdade (com clientes reais), é só deixar essa lista vazia: []
 const NUMEROS_AUTORIZADOS = []; // lista vazia = responde todo mundo (modo produção)
 
 function numeroAutorizado(numeroCliente) {
-  if (NUMEROS_AUTORIZADOS.length === 0) return true; // lista vazia = responde todo mundo
+  if (NUMEROS_AUTORIZADOS.length === 0) return true;
   const numeroLimpo = numeroCliente.replace(/[^0-9]/g, '');
   return NUMEROS_AUTORIZADOS.some((autorizado) => numeroLimpo.includes(autorizado));
 }
@@ -162,7 +243,6 @@ const IMAGENS_CARDAPIO = [
   { arquivo: 'cardapio/5-acai-tradicional.jpg', legenda: '🍇 Açaí Tradicional e Acréscimos' },
 ];
 
-// Palavras que, se o cliente usar, disparam o envio das fotos do cardápio
 const PALAVRAS_GATILHO_CARDAPIO = [
   'cardapio', 'cardápio', 'foto', 'fotos', 'imagem', 'imagens',
   'menu', 'preço', 'precos', 'preços', 'valores', 'sabores',
@@ -182,7 +262,7 @@ async function responderComIA(numeroCliente, mensagemCliente) {
 
   const chat = model.startChat({
     history: conversas[numeroCliente].slice(0, -1),
-    systemInstruction: { role: 'system', parts: [{ text: SYSTEM_PROMPT }] },
+    systemInstruction: { role: 'system', parts: [{ text: gerarPromptSistema() }] },
   });
 
   const result = await chat.sendMessage(mensagemCliente);
@@ -190,16 +270,12 @@ async function responderComIA(numeroCliente, mensagemCliente) {
 
   conversas[numeroCliente].push({ role: 'model', parts: [{ text: resposta }] });
 
-  // Evita que o histórico cresça demais (mantém só as últimas 20 mensagens)
   if (conversas[numeroCliente].length > 20) {
     conversas[numeroCliente] = conversas[numeroCliente].slice(-20);
   }
 
   return resposta;
 }
-
-const fs = require('fs');
-const path = require('path');
 
 async function enviarCardapio(sock, numeroCliente) {
   for (const imagem of IMAGENS_CARDAPIO) {
@@ -208,7 +284,6 @@ async function enviarCardapio(sock, numeroCliente) {
       image: fs.readFileSync(caminhoCompleto),
       caption: imagem.legenda,
     });
-    // Pequena pausa entre as fotos para não sobrecarregar o WhatsApp
     await new Promise((resolve) => setTimeout(resolve, 800));
   }
 }
@@ -237,7 +312,7 @@ async function iniciarBot() {
 
   const sock = makeWASocket({
     auth: state,
-    printQRInTerminal: false, // vamos mostrar o QR manualmente
+    printQRInTerminal: false,
   });
 
   sock.ev.on('connection.update', (update) => {
@@ -246,7 +321,6 @@ async function iniciarBot() {
     if (qr) {
       console.log('\n📱 QR code disponível! Acesse a página do Render para escanear com o WhatsApp:\n');
       qrcodeTerminal.generate(qr, { small: true });
-      // Gera também a versão em imagem, para a página web
       QRCode.toDataURL(qr, (err, url) => {
         if (!err) qrCodeAtual = url;
       });
@@ -282,7 +356,6 @@ async function iniciarBot() {
 
     if (!textoMensagem && !ehAudio) return;
 
-    // Ignora completamente mensagens de grupo (IDs de grupo terminam em @g.us)
     if (numeroCliente.endsWith('@g.us')) {
       console.log(`⏭️  Mensagem de grupo ignorada: ${numeroCliente}`);
       return;
@@ -294,9 +367,8 @@ async function iniciarBot() {
     }
 
     try {
-      await sock.sendPresenceUpdate('composing', numeroCliente); // mostra "digitando..."
+      await sock.sendPresenceUpdate('composing', numeroCliente);
 
-      // Se for áudio, baixa e transcreve antes de qualquer outra coisa
       if (ehAudio) {
         console.log(`🎤 Áudio recebido de ${numeroCliente}, transcrevendo...`);
         const bufferAudio = await downloadMediaMessage(msg, 'buffer', {});
@@ -307,7 +379,6 @@ async function iniciarBot() {
 
       console.log(`📩 Mensagem de ${numeroCliente}: ${textoMensagem}`);
 
-      // Se o cliente pediu o cardápio/fotos, manda as imagens primeiro
       if (quermCardapio(textoMensagem)) {
         console.log(`📸 Enviando fotos do cardápio para ${numeroCliente}`);
         await enviarCardapio(sock, numeroCliente);
