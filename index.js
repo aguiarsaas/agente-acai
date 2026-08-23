@@ -162,17 +162,33 @@ app.get('/admin', autenticar, (req, res) => {
 
   dados.categorias.forEach((categoria, ci) => {
     html += `<div class="categoria"><h2>${categoria.nome}</h2>`;
+
+    html += `<label style="font-size:12px;color:#888;">Opções inclusas sem custo (ex: sabores de fruta)</label>`;
+    (categoria.opcoes || []).forEach((opcao, oi) => {
+      html += `
+        <div class="item">
+          <input type="text" name="cat${ci}_opcao${oi}_nome" value="${opcao.replace(/"/g, '&quot;')}" />
+          <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#c00;">
+            <input type="checkbox" name="cat${ci}_opcao${oi}_remover" value="1" /> remover
+          </label>
+        </div>
+      `;
+    });
     html += `
-      <div class="item" style="flex-direction:column;align-items:stretch;">
-        <label style="font-size:12px;color:#888;margin-bottom:4px;">Opções inclusas sem custo (separadas por vírgula, ex: Banana, Morango, Uva)</label>
-        <input type="text" name="cat${ci}_opcoes" value="${(categoria.opcoes || []).join(', ').replace(/"/g, '&quot;')}" />
+      <div class="item novo-item">
+        <input type="text" name="cat${ci}_novaopcao_nome" placeholder="+ nova opção (ex: Manga)" />
       </div>
     `;
+
+    html += `<label style="font-size:12px;color:#888;margin-top:8px;display:block;">Itens (com preço)</label>`;
     categoria.itens.forEach((item, ii) => {
       html += `
         <div class="item">
           <input type="text" name="cat${ci}_item${ii}_nome" value="${item.nome.replace(/"/g, '&quot;')}" />
           <input type="number" step="0.01" name="cat${ci}_item${ii}_preco" value="${item.preco}" />
+          <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#c00;">
+            <input type="checkbox" name="cat${ci}_item${ii}_remover" value="1" /> remover
+          </label>
         </div>
       `;
     });
@@ -187,7 +203,7 @@ app.get('/admin', autenticar, (req, res) => {
   html += `
         <button class="salvar" type="submit">💾 Salvar alterações</button>
       </form>
-      <p style="text-align:center;color:#999;font-size:12px;">Deixe o nome de um item em branco para removê-lo.</p>
+      <p style="text-align:center;color:#999;font-size:12px;">Marque "remover" e clique em Salvar para excluir um item ou opção.</p>
     </body>
     </html>
   `;
@@ -199,22 +215,31 @@ app.post('/admin/salvar', autenticar, (req, res) => {
   const dados = lerCardapio();
 
   dados.categorias.forEach((categoria, ci) => {
-    const opcoesTexto = req.body[`cat${ci}_opcoes`];
-    if (opcoesTexto !== undefined) {
-      categoria.opcoes = opcoesTexto
-        .split(',')
-        .map((o) => o.trim())
-        .filter((o) => o !== '');
+    // Opções sem custo (frutas/sabores)
+    categoria.opcoes = (categoria.opcoes || [])
+      .map((opcao, oi) => {
+        const nome = req.body[`cat${ci}_opcao${oi}_nome`];
+        const remover = req.body[`cat${ci}_opcao${oi}_remover`] === '1';
+        if (nome === undefined || remover) return null;
+        return nome.trim();
+      })
+      .filter((opcao) => opcao && opcao !== '');
+
+    const novaOpcao = req.body[`cat${ci}_novaopcao_nome`];
+    if (novaOpcao && novaOpcao.trim() !== '') {
+      categoria.opcoes.push(novaOpcao.trim());
     }
 
+    // Itens com preço
     categoria.itens = categoria.itens
       .map((item, ii) => {
         const nome = req.body[`cat${ci}_item${ii}_nome`];
         const preco = req.body[`cat${ci}_item${ii}_preco`];
-        if (nome === undefined) return item;
+        const remover = req.body[`cat${ci}_item${ii}_remover`] === '1';
+        if (nome === undefined || remover) return null;
         return { nome: nome.trim(), preco: parseFloat(preco) || 0 };
       })
-      .filter((item) => item.nome !== '');
+      .filter((item) => item && item.nome !== '');
 
     const novoNome = req.body[`cat${ci}_novo_nome`];
     const novoPreco = req.body[`cat${ci}_novo_preco`];
