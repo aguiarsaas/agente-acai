@@ -265,7 +265,9 @@ const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' });
 // ============================================
 // MODO DE TESTE: só responde números autorizados
 // ============================================
-const NUMEROS_AUTORIZADOS = []; // lista vazia = responde todo mundo (modo produção)
+const NUMEROS_AUTORIZADOS = [
+  '5533984023171', // único número autorizado no momento
+];
 
 function numeroAutorizado(numeroCliente) {
   if (NUMEROS_AUTORIZADOS.length === 0) return true;
