@@ -267,6 +267,7 @@ const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' });
 // ============================================
 const NUMEROS_AUTORIZADOS = [
   '5533984023171', // único número autorizado no momento
+  '253690984304778', // mesmo número, identificado como @lid pelo WhatsApp
 ];
 
 function numeroAutorizado(numeroCliente) {
