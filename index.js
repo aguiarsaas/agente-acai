@@ -281,11 +281,11 @@ const conversas = {};
 
 // Lista das imagens do cardápio (ficam na pasta "cardapio")
 const IMAGENS_CARDAPIO = [
-  { arquivo: 'cardapio/1-fondue.jpg', legenda: '🍫 Fondue Especial' },
+  { arquivo: 'cardapio/5-acai-tradicional.jpg', legenda: '🍇 Açaí Tradicional e Acréscimos' },
+  { arquivo: 'cardapio/4-trufados-milkshake.jpg', legenda: '🍨 Trufados, Milk Shake e Vitamina de Açaí' },
   { arquivo: 'cardapio/2-bebidas.jpg', legenda: '🥤 Bebidas' },
   { arquivo: 'cardapio/3-delicias-da-casa.jpg', legenda: '🥐 Delícias da Casa (salgados e docinhos)' },
-  { arquivo: 'cardapio/4-trufados-milkshake.jpg', legenda: '🍨 Trufados, Milk Shake e Vitamina de Açaí' },
-  { arquivo: 'cardapio/5-acai-tradicional.jpg', legenda: '🍇 Açaí Tradicional e Acréscimos' },
+  { arquivo: 'cardapio/1-fondue.jpg', legenda: '🍫 Fondue Especial' },
 ];
 
 const PALAVRAS_GATILHO_CARDAPIO = [
