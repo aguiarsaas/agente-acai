@@ -46,7 +46,7 @@ function gerarPromptSistema() {
       textoCardapio += `(${categoria.descricao})\n`;
     }
     if (categoria.opcoes && categoria.opcoes.length > 0) {
-      textoCardapio += `Opções inclusas sem custo extra (o cliente escolhe): ${categoria.opcoes.join(', ')}\n`;
+      textoCardapio += `Opções inclusas sem custo extra (ESSA é a lista completa e atual — o cliente só pode escolher dentre essas, mesmo que a descrição acima cite outras): ${categoria.opcoes.join(', ')}\n`;
     }
     for (const item of categoria.itens) {
       textoCardapio += `- ${item.nome}: ${formatarPreco(item.preco)}\n`;
