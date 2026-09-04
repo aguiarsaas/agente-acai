@@ -310,7 +310,23 @@ async function responderComIA(numeroCliente, mensagemCliente) {
     systemInstruction: { role: 'system', parts: [{ text: gerarPromptSistema() }] },
   });
 
-  const result = await chat.sendMessage(mensagemCliente);
+  let result;
+  const MAX_TENTATIVAS = 3;
+  for (let tentativa = 1; tentativa <= MAX_TENTATIVAS; tentativa++) {
+    try {
+      result = await chat.sendMessage(mensagemCliente);
+      break; // deu certo, sai do loop
+    } catch (erro) {
+      const eSobrecarga = erro?.status === 503 || erro?.status === 429;
+      if (eSobrecarga && tentativa < MAX_TENTATIVAS) {
+        console.log(`⚠️  Gemini sobrecarregado, tentando de novo (${tentativa}/${MAX_TENTATIVAS})...`);
+        await new Promise((resolve) => setTimeout(resolve, 1500 * tentativa)); // espera um pouco mais a cada tentativa
+      } else {
+        throw erro; // não é sobrecarga, ou já tentamos o suficiente — repassa o erro
+      }
+    }
+  }
+
   const resposta = result.response.text();
 
   conversas[numeroCliente].push({ role: 'model', parts: [{ text: resposta }] });
