@@ -365,6 +365,40 @@ async function transcreverAudio(bufferAudio, mimetype) {
   return result.response.text().trim();
 }
 
+// Guarda mensagens que chegaram em sequência rápida, aguardando uma pausa para responder tudo junto
+const buffersMensagens = {};
+const TEMPO_ESPERA_AGRUPAMENTO_MS = 4000; // espera 4s sem novas mensagens antes de responder
+
+function processarQuandoParar(sock, numeroCliente) {
+  if (buffersMensagens[numeroCliente].timer) {
+    clearTimeout(buffersMensagens[numeroCliente].timer);
+  }
+
+  buffersMensagens[numeroCliente].timer = setTimeout(async () => {
+    const textos = buffersMensagens[numeroCliente].textos;
+    delete buffersMensagens[numeroCliente];
+    const mensagemCombinada = textos.join('\n');
+
+    try {
+      console.log(`📩 Mensagem(ns) de ${numeroCliente}: ${mensagemCombinada}`);
+
+      if (quermCardapio(mensagemCombinada)) {
+        console.log(`📸 Enviando fotos do cardápio para ${numeroCliente}`);
+        await enviarCardapio(sock, numeroCliente);
+      }
+
+      const resposta = await responderComIA(numeroCliente, mensagemCombinada);
+      await sock.sendMessage(numeroCliente, { text: resposta });
+      console.log(`🤖 Resposta enviada: ${resposta}`);
+    } catch (erro) {
+      console.error('Erro ao responder:', erro);
+      await sock.sendMessage(numeroCliente, {
+        text: 'Desculpe, tive um probleminha aqui 😅 Pode repetir sua mensagem?',
+      });
+    }
+  }, TEMPO_ESPERA_AGRUPAMENTO_MS);
+}
+
 // ============================================
 // CONEXÃO COM O WHATSAPP (BAILEYS)
 // ============================================
@@ -438,18 +472,15 @@ async function iniciarBot() {
         console.log(`📝 Transcrição: ${textoMensagem}`);
       }
 
-      console.log(`📩 Mensagem de ${numeroCliente}: ${textoMensagem}`);
-
-      if (quermCardapio(textoMensagem)) {
-        console.log(`📸 Enviando fotos do cardápio para ${numeroCliente}`);
-        await enviarCardapio(sock, numeroCliente);
+      // Agrupa a mensagem no buffer do cliente e agenda o processamento
+      // (se chegar outra mensagem antes do tempo de espera, o relógio reinicia)
+      if (!buffersMensagens[numeroCliente]) {
+        buffersMensagens[numeroCliente] = { textos: [], timer: null };
       }
-
-      const resposta = await responderComIA(numeroCliente, textoMensagem);
-      await sock.sendMessage(numeroCliente, { text: resposta });
-      console.log(`🤖 Resposta enviada: ${resposta}`);
+      buffersMensagens[numeroCliente].textos.push(textoMensagem);
+      processarQuandoParar(sock, numeroCliente);
     } catch (erro) {
-      console.error('Erro ao responder:', erro);
+      console.error('Erro ao processar mensagem recebida:', erro);
       await sock.sendMessage(numeroCliente, {
         text: 'Desculpe, tive um probleminha aqui 😅 Pode repetir sua mensagem?',
       });
