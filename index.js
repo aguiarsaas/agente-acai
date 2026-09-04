@@ -34,10 +34,70 @@ function formatarPreco(preco) {
   return `R$ ${Number(preco).toFixed(2).replace('.', ',')}`;
 }
 
+// ============================================
+// HORÁRIO DE FUNCIONAMENTO (calculado pelo código, nunca pela IA)
+// ============================================
+const HORARIO_FUNCIONAMENTO = {
+  abreHora: 14, // 14h
+  fechaHora: 22, // 22h
+  diaFechado: 1, // 0=domingo, 1=segunda, 2=terça, 3=quarta, 4=quinta, 5=sexta, 6=sábado
+};
+
+// Pega a data/hora atual já no fuso de Brasília, independente de onde o
+// servidor (Render) estiver rodando (geralmente roda em UTC).
+function obterAgoraBrasilia() {
+  const partes = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Sao_Paulo',
+    weekday: 'short',
+    hour: 'numeric',
+    minute: 'numeric',
+    hour12: false,
+  }).formatToParts(new Date());
+
+  const mapa = {};
+  partes.forEach((p) => { mapa[p.type] = p.value; });
+
+  const diasSemana = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  const diaSemana = diasSemana[mapa.weekday];
+  const hora = parseInt(mapa.hour, 10) % 24; // Intl às vezes retorna "24" na virada do dia
+  const minuto = parseInt(mapa.minute, 10);
+
+  return { diaSemana, hora, minuto };
+}
+
+const NOMES_DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+
+function obterStatusFuncionamento() {
+  const { diaSemana, hora, minuto } = obterAgoraBrasilia();
+  const horaAtualDecimal = hora + minuto / 60;
+
+  const fechadoHoje = diaSemana === HORARIO_FUNCIONAMENTO.diaFechado;
+  const dentroDoHorario =
+    horaAtualDecimal >= HORARIO_FUNCIONAMENTO.abreHora &&
+    horaAtualDecimal < HORARIO_FUNCIONAMENTO.fechaHora;
+
+  const aberto = !fechadoHoje && dentroDoHorario;
+
+  const horaFormatada = `${String(hora).padStart(2, '0')}:${String(minuto).padStart(2, '0')}`;
+  const nomeDia = NOMES_DIAS[diaSemana];
+
+  let textoStatus;
+  if (aberto) {
+    textoStatus = `Agora é ${nomeDia}, ${horaFormatada}. A loja está ABERTA (fecha às ${HORARIO_FUNCIONAMENTO.fechaHora}h).`;
+  } else if (fechadoHoje) {
+    textoStatus = `Agora é ${nomeDia}, ${horaFormatada}. A loja está FECHADA hoje (não abrimos às segundas-feiras). Já pode anotar o pedido, mas avise que só será preparado quando reabrirmos, às ${HORARIO_FUNCIONAMENTO.abreHora}h.`;
+  } else {
+    textoStatus = `Agora é ${nomeDia}, ${horaFormatada}. A loja está FECHADA no momento (funcionamos de terça a domingo, das ${HORARIO_FUNCIONAMENTO.abreHora}h às ${HORARIO_FUNCIONAMENTO.fechaHora}h). Já pode anotar o pedido para quando abrir.`;
+  }
+
+  return { aberto, textoStatus };
+}
+
 // Monta o texto que a IA usa como "cérebro", a partir do cardapio.json atual
 function gerarPromptSistema() {
   const dados = lerCardapio();
   const { info, categorias } = dados;
+  const statusLoja = obterStatusFuncionamento();
 
   let textoCardapio = '';
   for (const categoria of categorias) {
@@ -60,7 +120,8 @@ INFORMAÇÕES DO NEGÓCIO:
 - Endereço: ${info.endereco}
 - WhatsApp/Delivery: ${info.whatsapp}
 - Instagram: ${info.instagram}
-- Horário: ${info.horario}
+- Horário de funcionamento: ${info.horario}
+- STATUS AGORA (calculado pelo sistema, é sempre a verdade — nunca calcule isso sozinho nem tente adivinhar o dia/horário): ${statusLoja.textoStatus}
 - Formas de pagamento: ${info.pagamento}
 - Fazemos delivery
 ${textoCardapio}
@@ -68,7 +129,7 @@ REGRAS DE ATENDIMENTO:
 1. Se o cliente perguntar o cardápio, mostre de forma organizada e resumida (não precisa listar tudo de uma vez, pergunte o que ele tem interesse).
 2. Ajude o cliente a montar o pedido (tamanho, sabor, acréscimos).
 3. Ao final do pedido, resuma tudo com os valores e pergunte a forma de pagamento e se é para entrega ou retirada.
-4. Se perguntarem fora do horário de funcionamento, informe o horário e diga que já pode anotar o pedido para quando abrir.
+4. Use SEMPRE o "STATUS AGORA" informado acima para saber se a loja está aberta ou fechada neste momento — nunca deduza isso sozinho. Se estiver fechada, informe usando exatamente essa informação e diga que já pode anotar o pedido para quando abrir.
 5. Nunca invente sabor, preço ou produto que não está na lista acima.
 6. Se não souber alguma coisa, diga para o cliente confirmar no balcão ou pelo WhatsApp com um atendente humano.
 7. Quando o cliente CONFIRMAR definitivamente o pedido (ex: disser "sim", "pode fechar", "é isso mesmo", "confirmo" em resposta ao resumo do pedido com valores, forma de pagamento e entrega/retirada já definidos), finalize sua resposta incluindo, sozinho em uma linha no final, exatamente o texto: [PEDIDO_CONFIRMADO]
