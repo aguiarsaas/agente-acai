@@ -71,7 +71,11 @@ REGRAS DE ATENDIMENTO:
 4. Se perguntarem fora do horário de funcionamento, informe o horário e diga que já pode anotar o pedido para quando abrir.
 5. Nunca invente sabor, preço ou produto que não está na lista acima.
 6. Se não souber alguma coisa, diga para o cliente confirmar no balcão ou pelo WhatsApp com um atendente humano.
-7. Entenda gírias, abreviações e erros de digitação comuns do WhatsApp brasileiro, e responda normalmente sem corrigir o cliente ou comentar sobre isso. Alguns exemplos do que você deve entender:
+7. Quando o cliente CONFIRMAR definitivamente o pedido (ex: disser "sim", "pode fechar", "é isso mesmo", "confirmo" em resposta ao resumo do pedido com valores, forma de pagamento e entrega/retirada já definidos), finalize sua resposta incluindo, sozinho em uma linha no final, exatamente o texto: [PEDIDO_CONFIRMADO]
+   - NUNCA use essa tag se o pedido ainda não foi resumido com todos os detalhes (itens, valores, pagamento, entrega/retirada).
+   - NUNCA use essa tag apenas porque o cliente perguntou algo sobre pagamento ou entrega, sem ainda ter confirmado o pedido em si.
+   - Essa tag é interna, o cliente nunca deve vê-la nem saber que ela existe.
+8. Entenda gírias, abreviações e erros de digitação comuns do WhatsApp brasileiro, e responda normalmente sem corrigir o cliente ou comentar sobre isso. Alguns exemplos do que você deve entender:
    - "vc" = você | "blz" = beleza | "vlw" = valeu | "tb"/"tbm" = também
    - "pq" = porque/por que | "qto"/"qnto" = quanto | "qro"/"qero" = quero
    - "add"/"acr" = adicionar/acrescentar
@@ -329,13 +333,16 @@ async function responderComIA(numeroCliente, mensagemCliente) {
 
   const resposta = result.response.text();
 
-  conversas[numeroCliente].push({ role: 'model', parts: [{ text: resposta }] });
+  const pedidoConfirmado = resposta.includes('[PEDIDO_CONFIRMADO]');
+  const respostaLimpa = resposta.replace('[PEDIDO_CONFIRMADO]', '').trim();
+
+  conversas[numeroCliente].push({ role: 'model', parts: [{ text: respostaLimpa }] });
 
   if (conversas[numeroCliente].length > 20) {
     conversas[numeroCliente] = conversas[numeroCliente].slice(-20);
   }
 
-  return resposta;
+  return { resposta: respostaLimpa, pedidoConfirmado };
 }
 
 async function enviarCardapio(sock, numeroCliente) {
@@ -387,9 +394,17 @@ function processarQuandoParar(sock, numeroCliente) {
         await enviarCardapio(sock, numeroCliente);
       }
 
-      const resposta = await responderComIA(numeroCliente, mensagemCombinada);
+      const { resposta, pedidoConfirmado } = await responderComIA(numeroCliente, mensagemCombinada);
       await sock.sendMessage(numeroCliente, { text: resposta });
       console.log(`🤖 Resposta enviada: ${resposta}`);
+
+      if (pedidoConfirmado) {
+        console.log(`✅ Pedido confirmado por ${numeroCliente}, enviando aviso de preparo`);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await sock.sendMessage(numeroCliente, {
+          text: '🍇 Seu pedido já está sendo preparado com carinho! Assim que ficar pronto, é só aguardar. Obrigado pela preferência! ✨',
+        });
+      }
     } catch (erro) {
       console.error('Erro ao responder:', erro);
       await sock.sendMessage(numeroCliente, {
