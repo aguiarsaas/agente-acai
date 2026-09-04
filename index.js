@@ -420,15 +420,30 @@ async function enviarCardapio(sock, numeroCliente) {
 async function transcreverAudio(bufferAudio, mimetype) {
   const audioBase64 = bufferAudio.toString('base64');
 
-  const result = await model.generateContent([
-    {
-      inlineData: {
-        mimeType: mimetype || 'audio/ogg',
-        data: audioBase64,
-      },
-    },
-    { text: 'Transcreva exatamente o que a pessoa está falando neste áudio, em português. Responda APENAS com a transcrição, sem comentários, sem aspas, sem nada além do texto falado.' },
-  ]);
+  let result;
+  const MAX_TENTATIVAS = 3;
+  for (let tentativa = 1; tentativa <= MAX_TENTATIVAS; tentativa++) {
+    try {
+      result = await model.generateContent([
+        {
+          inlineData: {
+            mimeType: mimetype || 'audio/ogg',
+            data: audioBase64,
+          },
+        },
+        { text: 'Transcreva exatamente o que a pessoa está falando neste áudio, em português. Responda APENAS com a transcrição, sem comentários, sem aspas, sem nada além do texto falado.' },
+      ]);
+      break; // deu certo, sai do loop
+    } catch (erro) {
+      const eSobrecarga = erro?.status === 503 || erro?.status === 429;
+      if (eSobrecarga && tentativa < MAX_TENTATIVAS) {
+        console.log(`⚠️  Gemini sobrecarregado (transcrição), tentando de novo (${tentativa}/${MAX_TENTATIVAS})...`);
+        await new Promise((resolve) => setTimeout(resolve, 1500 * tentativa)); // espera um pouco mais a cada tentativa
+      } else {
+        throw erro; // não é sobrecarga, ou já tentamos o suficiente — repassa o erro
+      }
+    }
+  }
 
   return result.response.text().trim();
 }
