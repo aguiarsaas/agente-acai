@@ -30,74 +30,31 @@ function salvarCardapio(dados) {
   fs.writeFileSync(CAMINHO_CARDAPIO, JSON.stringify(dados, null, 2), 'utf-8');
 }
 
+// ============================================
+// STATUS MANUAL (loja/delivery) — controlado pelo dono via painel
+// ============================================
+const CAMINHO_STATUS = path.join(__dirname, 'status.json');
+
+function lerStatus() {
+  try {
+    return JSON.parse(fs.readFileSync(CAMINHO_STATUS, 'utf-8'));
+  } catch (erro) {
+    return { lojaFechadaManualmente: false, deliveryDesativado: false };
+  }
+}
+
+function salvarStatus(dados) {
+  fs.writeFileSync(CAMINHO_STATUS, JSON.stringify(dados, null, 2), 'utf-8');
+}
+
 function formatarPreco(preco) {
   return `R$ ${Number(preco).toFixed(2).replace('.', ',')}`;
-}
-
-// ============================================
-// HORÁRIO DE FUNCIONAMENTO (calculado pelo código, nunca pela IA)
-// ============================================
-const HORARIO_FUNCIONAMENTO = {
-  abreHora: 14, // 14h
-  fechaHora: 22, // 22h
-  diaFechado: 1, // 0=domingo, 1=segunda, 2=terça, 3=quarta, 4=quinta, 5=sexta, 6=sábado
-};
-
-// Pega a data/hora atual já no fuso de Brasília, independente de onde o
-// servidor (Render) estiver rodando (geralmente roda em UTC).
-function obterAgoraBrasilia() {
-  const partes = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Sao_Paulo',
-    weekday: 'short',
-    hour: 'numeric',
-    minute: 'numeric',
-    hour12: false,
-  }).formatToParts(new Date());
-
-  const mapa = {};
-  partes.forEach((p) => { mapa[p.type] = p.value; });
-
-  const diasSemana = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-  const diaSemana = diasSemana[mapa.weekday];
-  const hora = parseInt(mapa.hour, 10) % 24; // Intl às vezes retorna "24" na virada do dia
-  const minuto = parseInt(mapa.minute, 10);
-
-  return { diaSemana, hora, minuto };
-}
-
-const NOMES_DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
-
-function obterStatusFuncionamento() {
-  const { diaSemana, hora, minuto } = obterAgoraBrasilia();
-  const horaAtualDecimal = hora + minuto / 60;
-
-  const fechadoHoje = diaSemana === HORARIO_FUNCIONAMENTO.diaFechado;
-  const dentroDoHorario =
-    horaAtualDecimal >= HORARIO_FUNCIONAMENTO.abreHora &&
-    horaAtualDecimal < HORARIO_FUNCIONAMENTO.fechaHora;
-
-  const aberto = !fechadoHoje && dentroDoHorario;
-
-  const horaFormatada = `${String(hora).padStart(2, '0')}:${String(minuto).padStart(2, '0')}`;
-  const nomeDia = NOMES_DIAS[diaSemana];
-
-  let textoStatus;
-  if (aberto) {
-    textoStatus = `Agora é ${nomeDia}, ${horaFormatada}. A loja está ABERTA (fecha às ${HORARIO_FUNCIONAMENTO.fechaHora}h).`;
-  } else if (fechadoHoje) {
-    textoStatus = `Agora é ${nomeDia}, ${horaFormatada}. A loja está FECHADA hoje (não abrimos às segundas-feiras). Já pode anotar o pedido, mas avise que só será preparado quando reabrirmos, às ${HORARIO_FUNCIONAMENTO.abreHora}h.`;
-  } else {
-    textoStatus = `Agora é ${nomeDia}, ${horaFormatada}. A loja está FECHADA no momento (funcionamos de terça a domingo, das ${HORARIO_FUNCIONAMENTO.abreHora}h às ${HORARIO_FUNCIONAMENTO.fechaHora}h). Já pode anotar o pedido para quando abrir.`;
-  }
-
-  return { aberto, textoStatus };
 }
 
 // Monta o texto que a IA usa como "cérebro", a partir do cardapio.json atual
 function gerarPromptSistema() {
   const dados = lerCardapio();
   const { info, categorias } = dados;
-  const statusLoja = obterStatusFuncionamento();
 
   let textoCardapio = '';
   for (const categoria of categorias) {
@@ -113,23 +70,36 @@ function gerarPromptSistema() {
     }
   }
 
+  const status = lerStatus();
+  const funcionamento = statusFuncionamento();
+  const textoDelivery = status.deliveryDesativado
+    ? 'ATENÇÃO: o delivery está temporariamente DESATIVADO. Avise o cliente que hoje não estamos fazendo entregas, mas que ele pode retirar no local normalmente.'
+    : 'O delivery está funcionando normalmente.';
+
   return `
-Você é o atendente virtual do "${info.nome}". Seja simpático, breve e use emojis com moderação (🍇🍓🍫). Responda sempre em português.
+Você é o atendente virtual do "${info.nome}". Seja simpático e use emojis com moderação (🍇🍓🍫). Responda sempre em português.
+
+FORMATO DAS RESPOSTAS (importante):
+- Escreva como se estivesse no WhatsApp: mensagens CURTAS, diretas, em frases pequenas.
+- Evite parágrafos longos. Se tiver bastante informação, quebre em várias linhas curtas ao invés de um bloco de texto grande.
+- Prefira frases de até 1-2 linhas cada.
 
 INFORMAÇÕES DO NEGÓCIO:
 - Endereço: ${info.endereco}
 - WhatsApp/Delivery: ${info.whatsapp}
 - Instagram: ${info.instagram}
-- Horário de funcionamento: ${info.horario}
-- STATUS AGORA (calculado pelo sistema, é sempre a verdade — nunca calcule isso sozinho nem tente adivinhar o dia/horário): ${statusLoja.textoStatus}
+- Horário: ${info.horario}
 - Formas de pagamento: ${info.pagamento}
-- Fazemos delivery
+
+STATUS ATUAL DO FUNCIONAMENTO (calculado automaticamente, sempre confie neste texto, não calcule por conta própria): ${funcionamento.texto}
+
+STATUS DO DELIVERY: ${textoDelivery}
 ${textoCardapio}
 REGRAS DE ATENDIMENTO:
 1. Se o cliente perguntar o cardápio, mostre de forma organizada e resumida (não precisa listar tudo de uma vez, pergunte o que ele tem interesse).
 2. Ajude o cliente a montar o pedido (tamanho, sabor, acréscimos).
 3. Ao final do pedido, resuma tudo com os valores e pergunte a forma de pagamento e se é para entrega ou retirada.
-4. Use SEMPRE o "STATUS AGORA" informado acima para saber se a loja está aberta ou fechada neste momento — nunca deduza isso sozinho. Se estiver fechada, informe usando exatamente essa informação e diga que já pode anotar o pedido para quando abrir.
+4. Use SEMPRE a informação de "STATUS ATUAL DO FUNCIONAMENTO" acima para saber se está aberto. Se estiver fechado (seja por horário normal ou por fechamento antecipado do dia), você NUNCA para de responder — continue atendendo normalmente, informe que estamos fechados no momento, informe quando reabrimos, e ofereça para já anotar o pedido para quando abrir.
 5. Nunca invente sabor, preço ou produto que não está na lista acima.
 6. Se não souber alguma coisa, diga para o cliente confirmar no balcão ou pelo WhatsApp com um atendente humano.
 7. Quando o cliente CONFIRMAR definitivamente o pedido (ex: disser "sim", "pode fechar", "é isso mesmo", "confirmo" em resposta ao resumo do pedido com valores, forma de pagamento e entrega/retirada já definidos), finalize sua resposta incluindo, sozinho em uma linha no final, exatamente o texto: [PEDIDO_CONFIRMADO]
@@ -199,6 +169,7 @@ app.get('/', (req, res) => {
 // ============================================
 app.get('/admin', autenticar, (req, res) => {
   const dados = lerCardapio();
+  const status = lerStatus();
   const salvo = req.query.salvo === '1';
 
   let html = `
@@ -217,11 +188,37 @@ app.get('/admin', autenticar, (req, res) => {
         .novo-item { border-top: 1px dashed #ccc; padding-top: 8px; margin-top: 8px; }
         button.salvar { position: sticky; bottom: 16px; width: 100%; padding: 14px; background: #6b21a8; color: white; border: none; border-radius: 10px; font-size: 16px; font-weight: bold; }
         .aviso-salvo { background: #d1fae5; color: #065f46; padding: 10px; border-radius: 8px; margin-bottom: 16px; }
+        .status-box { background: white; border-radius: 10px; padding: 14px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .status-linha { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+        .status-linha:last-child { margin-bottom: 0; }
+        .btn-status { padding: 10px 18px; border: none; border-radius: 8px; font-size: 14px; font-weight: bold; color: white; cursor: pointer; }
+        .btn-verde { background: #16a34a; }
+        .btn-vermelho { background: #dc2626; }
       </style>
     </head>
     <body>
       <h1>🍇 Painel do Cardápio - Açaí & Cia</h1>
       ${salvo ? '<div class="aviso-salvo">✅ Cardápio atualizado com sucesso!</div>' : ''}
+
+      <div class="status-box">
+        <div class="status-linha">
+          <span><strong>🏪 Loja</strong><br><small style="color:#888;">${status.lojaFechadaManualmente ? 'Fechada antecipadamente hoje' : 'Seguindo horário normal (14h-22h)'}</small></span>
+          <form method="POST" action="/admin/toggle-loja">
+            <button class="btn-status ${status.lojaFechadaManualmente ? 'btn-vermelho' : 'btn-verde'}" type="submit">
+              ${status.lojaFechadaManualmente ? 'FECHADA — reabrir' : 'ABERTA — encerrar mais cedo'}
+            </button>
+          </form>
+        </div>
+        <div class="status-linha">
+          <span><strong>🛵 Delivery</strong><br><small style="color:#888;">${status.deliveryDesativado ? 'Desativado (só retirada)' : 'Funcionando normalmente'}</small></span>
+          <form method="POST" action="/admin/toggle-delivery">
+            <button class="btn-status ${status.deliveryDesativado ? 'btn-vermelho' : 'btn-verde'}" type="submit">
+              ${status.deliveryDesativado ? 'DESATIVADO — reativar' : 'ATIVO — desativar'}
+            </button>
+          </form>
+        </div>
+      </div>
+
       <form method="POST" action="/admin/salvar">
   `;
 
@@ -274,6 +271,20 @@ app.get('/admin', autenticar, (req, res) => {
   `;
 
   res.send(html);
+});
+
+app.post('/admin/toggle-loja', autenticar, (req, res) => {
+  const status = lerStatus();
+  status.lojaFechadaManualmente = !status.lojaFechadaManualmente;
+  salvarStatus(status);
+  res.redirect('/admin');
+});
+
+app.post('/admin/toggle-delivery', autenticar, (req, res) => {
+  const status = lerStatus();
+  status.deliveryDesativado = !status.deliveryDesativado;
+  salvarStatus(status);
+  res.redirect('/admin');
 });
 
 app.post('/admin/salvar', autenticar, (req, res) => {
@@ -331,8 +342,8 @@ const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' });
 // MODO DE TESTE: só responde números autorizados
 // ============================================
 const NUMEROS_AUTORIZADOS = [
-  '5533984158626', // único número autorizado no momento
-  '201885457858617', // mesmo número, identificado como @lid pelo WhatsApp
+  '5533984023171', // único número autorizado no momento
+  '253690984304778', // mesmo número, identificado como @lid pelo WhatsApp
 ];
 
 function numeroAutorizado(numeroCliente) {
@@ -420,30 +431,15 @@ async function enviarCardapio(sock, numeroCliente) {
 async function transcreverAudio(bufferAudio, mimetype) {
   const audioBase64 = bufferAudio.toString('base64');
 
-  let result;
-  const MAX_TENTATIVAS = 3;
-  for (let tentativa = 1; tentativa <= MAX_TENTATIVAS; tentativa++) {
-    try {
-      result = await model.generateContent([
-        {
-          inlineData: {
-            mimeType: mimetype || 'audio/ogg',
-            data: audioBase64,
-          },
-        },
-        { text: 'Transcreva exatamente o que a pessoa está falando neste áudio, em português. Responda APENAS com a transcrição, sem comentários, sem aspas, sem nada além do texto falado.' },
-      ]);
-      break; // deu certo, sai do loop
-    } catch (erro) {
-      const eSobrecarga = erro?.status === 503 || erro?.status === 429;
-      if (eSobrecarga && tentativa < MAX_TENTATIVAS) {
-        console.log(`⚠️  Gemini sobrecarregado (transcrição), tentando de novo (${tentativa}/${MAX_TENTATIVAS})...`);
-        await new Promise((resolve) => setTimeout(resolve, 1500 * tentativa)); // espera um pouco mais a cada tentativa
-      } else {
-        throw erro; // não é sobrecarga, ou já tentamos o suficiente — repassa o erro
-      }
-    }
-  }
+  const result = await model.generateContent([
+    {
+      inlineData: {
+        mimeType: mimetype || 'audio/ogg',
+        data: audioBase64,
+      },
+    },
+    { text: 'Transcreva exatamente o que a pessoa está falando neste áudio, em português. Responda APENAS com a transcrição, sem comentários, sem aspas, sem nada além do texto falado.' },
+  ]);
 
   return result.response.text().trim();
 }
@@ -488,6 +484,81 @@ function processarQuandoParar(sock, numeroCliente) {
       });
     }
   }, TEMPO_ESPERA_AGRUPAMENTO_MS);
+}
+
+// ============================================
+// HORÁRIO DE FUNCIONAMENTO (calculado com precisão, não pela IA)
+// ============================================
+const DIAS_SEMANA = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+const HORA_ABERTURA = 14;
+const HORA_FECHAMENTO = 22;
+const DIA_FECHADO = 1; // 1 = Segunda-feira
+
+function agoraNoBrasil() {
+  // Trunque prático: formata a hora atual no fuso de Brasília e reconstrói um Date com esses valores
+  const textoBrasil = new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' });
+  return new Date(textoBrasil);
+}
+
+function statusFuncionamento() {
+  const status = lerStatus();
+
+  // Fechamento manual (o dono encerrou mais cedo) tem prioridade sobre o horário automático
+  if (status.lojaFechadaManualmente) {
+    return {
+      aberto: false,
+      texto: 'Estamos FECHADOS no momento (a loja encerrou mais cedo hoje, por decisão própria). Reabrimos no próximo horário normal de funcionamento (terça a domingo, 14h às 22h).',
+    };
+  }
+
+  const agora = agoraNoBrasil();
+  const diaSemana = agora.getDay(); // 0=domingo ... 6=sábado
+  const hora = agora.getHours();
+
+  const diaAberto = diaSemana !== DIA_FECHADO;
+  const dentroDoHorario = hora >= HORA_ABERTURA && hora < HORA_FECHAMENTO;
+  const aberto = diaAberto && dentroDoHorario;
+
+  if (aberto) {
+    return { aberto: true, texto: 'Estamos ABERTOS agora.' };
+  }
+
+  // Está fechado: calcula quando é a próxima abertura
+  if (diaAberto && hora < HORA_ABERTURA) {
+    return { aberto: false, texto: `Estamos FECHADOS no momento. Abrimos ainda HOJE (${DIAS_SEMANA[diaSemana]}), a partir das 14h.` };
+  }
+
+  let proximoDia = (diaSemana + 1) % 7;
+  let diasNaFrente = 1;
+  while (proximoDia === DIA_FECHADO) {
+    proximoDia = (proximoDia + 1) % 7;
+    diasNaFrente++;
+  }
+  const quando = diasNaFrente === 1 ? 'AMANHÃ' : `em ${diasNaFrente} dias (${DIAS_SEMANA[proximoDia]})`;
+  return { aberto: false, texto: `Estamos FECHADOS no momento. Nossa próxima abertura é ${quando}, a partir das 14h.` };
+}
+
+// ============================================
+// REGISTRO DE PEDIDOS
+// ============================================
+const CAMINHO_PEDIDOS = path.join(__dirname, 'pedidos.json');
+const DONO_WHATSAPP = '5533999655277@s.whatsapp.net';
+
+function registrarPedido(numeroCliente, resumoPedido) {
+  let pedidos = [];
+  try {
+    pedidos = JSON.parse(fs.readFileSync(CAMINHO_PEDIDOS, 'utf-8'));
+  } catch (erro) {
+    pedidos = []; // arquivo ainda não existe, começa do zero
+  }
+
+  pedidos.push({
+    data: agoraNoBrasil().toLocaleString('pt-BR'),
+    numeroCliente,
+    resumo: resumoPedido,
+  });
+
+  fs.writeFileSync(CAMINHO_PEDIDOS, JSON.stringify(pedidos, null, 2), 'utf-8');
 }
 
 // ============================================
