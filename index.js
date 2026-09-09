@@ -39,7 +39,7 @@ function lerStatus() {
   try {
     return JSON.parse(fs.readFileSync(CAMINHO_STATUS, 'utf-8'));
   } catch (erro) {
-    return { lojaFechadaManualmente: false, deliveryDesativado: false };
+    return { lojaFechadaManualmente: false, lojaAbertaManualmente: false, deliveryDesativado: false };
   }
 }
 
@@ -202,10 +202,18 @@ app.get('/admin', autenticar, (req, res) => {
 
       <div class="status-box">
         <div class="status-linha">
-          <span><strong>🏪 Loja</strong><br><small style="color:#888;">${status.lojaFechadaManualmente ? 'Fechada antecipadamente hoje' : 'Seguindo horário normal (14h-22h)'}</small></span>
+          <span><strong>🏪 Loja</strong><br><small style="color:#888;">${status.lojaFechadaManualmente ? 'Fechada antecipadamente hoje' : status.lojaAbertaManualmente ? 'Aberta em horário estendido' : 'Seguindo horário normal (14h-22h)'}</small></span>
           <form method="POST" action="/admin/toggle-loja">
             <button class="btn-status ${status.lojaFechadaManualmente ? 'btn-vermelho' : 'btn-verde'}" type="submit">
-              ${status.lojaFechadaManualmente ? 'FECHADA — reabrir' : 'ABERTA — encerrar mais cedo'}
+              ${status.lojaFechadaManualmente ? 'FECHADA — reabrir' : 'encerrar mais cedo'}
+            </button>
+          </form>
+        </div>
+        <div class="status-linha">
+          <span><strong>⏰ Prorrogar</strong><br><small style="color:#888;">Manter aberto além das 22h</small></span>
+          <form method="POST" action="/admin/toggle-prorrogar">
+            <button class="btn-status ${status.lojaAbertaManualmente ? 'btn-verde' : 'btn-vermelho'}" type="submit">
+              ${status.lojaAbertaManualmente ? 'ATIVO — voltar ao normal' : 'manter aberto agora'}
             </button>
           </form>
         </div>
@@ -276,6 +284,15 @@ app.get('/admin', autenticar, (req, res) => {
 app.post('/admin/toggle-loja', autenticar, (req, res) => {
   const status = lerStatus();
   status.lojaFechadaManualmente = !status.lojaFechadaManualmente;
+  if (status.lojaFechadaManualmente) status.lojaAbertaManualmente = false; // não podem os dois ativos
+  salvarStatus(status);
+  res.redirect('/admin');
+});
+
+app.post('/admin/toggle-prorrogar', autenticar, (req, res) => {
+  const status = lerStatus();
+  status.lojaAbertaManualmente = !status.lojaAbertaManualmente;
+  if (status.lojaAbertaManualmente) status.lojaFechadaManualmente = false; // não podem os dois ativos
   salvarStatus(status);
   res.redirect('/admin');
 });
@@ -508,6 +525,14 @@ function statusFuncionamento() {
     return {
       aberto: false,
       texto: 'Estamos FECHADOS no momento (a loja encerrou mais cedo hoje, por decisão própria). Reabrimos no próximo horário normal de funcionamento (terça a domingo, 14h às 22h).',
+    };
+  }
+
+  // Prorrogação manual (o dono decidiu ficar aberto além do horário normal, ex: 22h30, 23h)
+  if (status.lojaAbertaManualmente) {
+    return {
+      aberto: true,
+      texto: 'Estamos ABERTOS agora (horário estendido hoje, além do normal — por decisão da loja).',
     };
   }
 

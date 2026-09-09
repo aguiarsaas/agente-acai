@@ -1,4 +1,5 @@
 {
   "lojaFechadaManualmente": false,
+  "lojaAbertaManualmente": false,
   "deliveryDesativado": false
 }
