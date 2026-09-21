@@ -3,7 +3,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const QRCode = require('qrcode');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
+// (importação do Gemini removida — não é mais usado neste projeto)
 const {
   default: makeWASocket,
   DisconnectReason,
@@ -77,7 +77,12 @@ function gerarPromptSistema() {
     : 'O delivery está funcionando normalmente.';
 
   return `
-Você é o atendente virtual do "${info.nome}". Seja simpático e use emojis com moderação (🍇🍓🍫). Responda sempre em português.
+Você é o atendente virtual do "${info.nome}". Responda sempre em português.
+
+REGRA DE EMOJIS (importante, siga à risca):
+- Use NO MÁXIMO 1 emoji por mensagem, apenas quando fizer sentido. Nunca mais que isso.
+- Muitas mensagens não precisam de nenhum emoji — está tudo bem não usar nenhum.
+- NUNCA coloque vários emojis seguidos (tipo 🍇🍓🍫) — isso é proibido.
 
 FORMATO DAS RESPOSTAS (importante):
 - Escreva como se estivesse no WhatsApp: mensagens CURTAS, diretas, em frases pequenas.
@@ -350,10 +355,10 @@ app.listen(PORT, () => {
 });
 
 // ============================================
-// CONFIGURAÇÃO DO GEMINI (IA)
 // ============================================
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' });
+// CONFIGURAÇÃO DA IA (Deepgram Nova-3 para áudio + GPT-5.6 Luna para respostas)
+// ============================================
+// Gemini não é mais usado — substituído por Deepgram (áudio) + GPT-5.6 Luna (respostas)
 
 // ============================================
 // MODO DE TESTE: só responde números autorizados
@@ -372,15 +377,6 @@ function numeroAutorizado(numeroCliente) {
 // Guarda o histórico de conversa de cada cliente (por número de telefone)
 const conversas = {};
 
-// Lista das imagens do cardápio (ficam na pasta "cardapio")
-const IMAGENS_CARDAPIO = [
-  { arquivo: 'cardapio/5-acai-tradicional.jpg', legenda: '🍇 Açaí Tradicional e Acréscimos' },
-  { arquivo: 'cardapio/4-trufados-milkshake.jpg', legenda: '🍨 Trufados, Milk Shake e Vitamina de Açaí' },
-  { arquivo: 'cardapio/2-bebidas.jpg', legenda: '🥤 Bebidas' },
-  { arquivo: 'cardapio/3-delicias-da-casa.jpg', legenda: '🥐 Delícias da Casa (salgados e docinhos)' },
-  { arquivo: 'cardapio/1-fondue.jpg', legenda: '🍫 Fondue Especial' },
-];
-
 const PALAVRAS_GATILHO_CARDAPIO = [
   'cardapio', 'cardápio', 'foto', 'fotos', 'imagem', 'imagens',
   'menu', 'preço', 'precos', 'preços', 'valores', 'sabores',
@@ -396,23 +392,43 @@ async function responderComIA(numeroCliente, mensagemCliente) {
     conversas[numeroCliente] = [];
   }
 
-  conversas[numeroCliente].push({ role: 'user', parts: [{ text: mensagemCliente }] });
+  conversas[numeroCliente].push({ role: 'user', content: mensagemCliente });
 
-  const chat = model.startChat({
-    history: conversas[numeroCliente].slice(0, -1),
-    systemInstruction: { role: 'system', parts: [{ text: gerarPromptSistema() }] },
-  });
+  const mensagensParaIA = [
+    { role: 'system', content: gerarPromptSistema() },
+    ...conversas[numeroCliente],
+  ];
 
-  let result;
+  let respostaTexto;
   const MAX_TENTATIVAS = 3;
   for (let tentativa = 1; tentativa <= MAX_TENTATIVAS; tentativa++) {
     try {
-      result = await chat.sendMessage(mensagemCliente);
+      const resposta = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'gpt-5.6-luna',
+          messages: mensagensParaIA,
+        }),
+      });
+
+      if (!resposta.ok) {
+        const corpoErro = await resposta.text();
+        const erro = new Error(`Erro OpenAI ${resposta.status}: ${corpoErro}`);
+        erro.status = resposta.status;
+        throw erro;
+      }
+
+      const dados = await resposta.json();
+      respostaTexto = dados.choices[0].message.content;
       break; // deu certo, sai do loop
     } catch (erro) {
       const eSobrecarga = erro?.status === 503 || erro?.status === 429;
       if (eSobrecarga && tentativa < MAX_TENTATIVAS) {
-        console.log(`⚠️  Gemini sobrecarregado, tentando de novo (${tentativa}/${MAX_TENTATIVAS})...`);
+        console.log(`⚠️  OpenAI sobrecarregado, tentando de novo (${tentativa}/${MAX_TENTATIVAS})...`);
         await new Promise((resolve) => setTimeout(resolve, 1500 * tentativa)); // espera um pouco mais a cada tentativa
       } else {
         throw erro; // não é sobrecarga, ou já tentamos o suficiente — repassa o erro
@@ -420,12 +436,10 @@ async function responderComIA(numeroCliente, mensagemCliente) {
     }
   }
 
-  const resposta = result.response.text();
+  const pedidoConfirmado = respostaTexto.includes('[PEDIDO_CONFIRMADO]');
+  const respostaLimpa = respostaTexto.replace('[PEDIDO_CONFIRMADO]', '').trim();
 
-  const pedidoConfirmado = resposta.includes('[PEDIDO_CONFIRMADO]');
-  const respostaLimpa = resposta.replace('[PEDIDO_CONFIRMADO]', '').trim();
-
-  conversas[numeroCliente].push({ role: 'model', parts: [{ text: respostaLimpa }] });
+  conversas[numeroCliente].push({ role: 'assistant', content: respostaLimpa });
 
   if (conversas[numeroCliente].length > 20) {
     conversas[numeroCliente] = conversas[numeroCliente].slice(-20);
@@ -434,31 +448,36 @@ async function responderComIA(numeroCliente, mensagemCliente) {
   return { resposta: respostaLimpa, pedidoConfirmado };
 }
 
+const LINK_CATALOGO_WHATSAPP = 'https://wa.me/c/5533999697142';
+
 async function enviarCardapio(sock, numeroCliente) {
-  for (const imagem of IMAGENS_CARDAPIO) {
-    const caminhoCompleto = path.join(__dirname, imagem.arquivo);
-    await sock.sendMessage(numeroCliente, {
-      image: fs.readFileSync(caminhoCompleto),
-      caption: imagem.legenda,
-    });
-    await new Promise((resolve) => setTimeout(resolve, 800));
-  }
+  await sock.sendMessage(numeroCliente, {
+    text: `📋 Aqui está nosso cardápio completo, com fotos e preços atualizados:\n${LINK_CATALOGO_WHATSAPP}`,
+  });
 }
 
 async function transcreverAudio(bufferAudio, mimetype) {
-  const audioBase64 = bufferAudio.toString('base64');
-
-  const result = await model.generateContent([
+  const resposta = await fetch(
+    'https://api.deepgram.com/v1/listen?model=nova-3&language=pt&smart_format=true',
     {
-      inlineData: {
-        mimeType: mimetype || 'audio/ogg',
-        data: audioBase64,
+      method: 'POST',
+      headers: {
+        'Authorization': `Token ${process.env.DEEPGRAM_API_KEY}`,
+        'Content-Type': mimetype || 'audio/ogg',
       },
-    },
-    { text: 'Transcreva exatamente o que a pessoa está falando neste áudio, em português. Responda APENAS com a transcrição, sem comentários, sem aspas, sem nada além do texto falado.' },
-  ]);
+      body: bufferAudio,
+    }
+  );
 
-  return result.response.text().trim();
+  if (!resposta.ok) {
+    const corpoErro = await resposta.text();
+    throw new Error(`Erro Deepgram ${resposta.status}: ${corpoErro}`);
+  }
+
+  const dados = await resposta.json();
+  const textoTranscrito = dados?.results?.channels?.[0]?.alternatives?.[0]?.transcript || '';
+
+  return textoTranscrito.trim();
 }
 
 // Guarda mensagens que chegaram em sequência rápida, aguardando uma pausa para responder tudo junto
