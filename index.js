@@ -72,9 +72,15 @@ function gerarPromptSistema() {
 
   const status = lerStatus();
   const funcionamento = statusFuncionamento();
-  const textoDelivery = status.deliveryDesativado
-    ? 'ATENÇÃO: o delivery está temporariamente DESATIVADO. Avise o cliente que hoje não estamos fazendo entregas, mas que ele pode retirar no local normalmente.'
-    : 'O delivery está funcionando normalmente.';
+
+  let textoDelivery;
+  if (!funcionamento.aberto) {
+    textoDelivery = 'A loja está FECHADA no momento, então não fazemos entregas nem retiradas agora. Você pode anotar o pedido do cliente para quando reabrirmos.';
+  } else if (status.deliveryDesativado) {
+    textoDelivery = 'ATENÇÃO: o delivery está temporariamente DESATIVADO. Avise o cliente que hoje não estamos fazendo entregas, mas que ele pode retirar no local normalmente.';
+  } else {
+    textoDelivery = 'O delivery está funcionando normalmente.';
+  }
 
   return `
 Você é o atendente virtual do "${info.nome}". Responda sempre em português.
@@ -104,7 +110,12 @@ REGRAS DE ATENDIMENTO:
 1. Se o cliente perguntar o cardápio, mostre de forma organizada e resumida (não precisa listar tudo de uma vez, pergunte o que ele tem interesse).
 2. Ajude o cliente a montar o pedido (tamanho, sabor, acréscimos).
 3. Ao final do pedido, resuma tudo com os valores e pergunte a forma de pagamento e se é para entrega ou retirada.
-4. Use SEMPRE a informação de "STATUS ATUAL DO FUNCIONAMENTO" acima para saber se está aberto. Se estiver fechado (seja por horário normal ou por fechamento antecipado do dia), você NUNCA para de responder — continue atendendo normalmente, informe que estamos fechados no momento, informe quando reabrimos, e ofereça para já anotar o pedido para quando abrir.
+4. Use SEMPRE a informação de "STATUS ATUAL DO FUNCIONAMENTO" acima para saber se está aberto. Se estiver FECHADO (seja por horário normal ou por fechamento antecipado do dia), siga estas regras à risca:
+   - Você NUNCA para de responder — continue atendendo normalmente.
+   - Informe que estamos fechados no momento e quando reabrimos.
+   - NÃO monte o pedido completo com preços fechados nem finalize a venda — isso só acontece quando a loja está aberta.
+   - O único objetivo com a loja fechada é: anotar o nome/desejo do cliente, o horário que ele quer (ex: "assim que abrir"), e se é para entrega (e o endereço) ou retirada — para já deixar registrado e avisá-lo quando reabrirmos.
+   - Nunca use a tag [PEDIDO_CONFIRMADO] enquanto a loja estiver fechada, já que o pedido ainda não foi processado de verdade.
 5. Nunca invente sabor, preço ou produto que não está na lista acima.
 6. Se não souber alguma coisa, diga para o cliente confirmar no balcão ou pelo WhatsApp com um atendente humano.
 7. Quando o cliente CONFIRMAR definitivamente o pedido (ex: disser "sim", "pode fechar", "é isso mesmo", "confirmo" em resposta ao resumo do pedido com valores, forma de pagamento e entrega/retirada já definidos), finalize sua resposta incluindo, sozinho em uma linha no final, exatamente o texto: [PEDIDO_CONFIRMADO]
